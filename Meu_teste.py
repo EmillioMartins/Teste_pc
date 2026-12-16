@@ -190,16 +190,35 @@ class MeuAidaApp(ctk.CTk):
                 texto_resultado += f"• {disco.Model} -> Status: {disco.Status}\n"
 
             texto_resultado += "\n=== DIAGNÓSTICO PROFUNDO (S.M.A.R.T.) ===\n"
-            scan = subprocess.run(["smartctl", "--scan", "-j"], capture_output=True, text=True)
-            dispositivos = json.loads(scan.stdout).get("devices", [])
+            scan = subprocess.run(
+                ["smartctl", "--scan", "-j"],
+                capture_output=True,
+                text=True,
+                timeout=30
+            )
+            try:
+                dispositivos = json.loads(scan.stdout).get("devices", [])
+            except json.JSONDecodeError:
+                dispositivos = []
+                texto_resultado += "Não foi possível interpretar a resposta do smartctl.\n"
 
             if not dispositivos:
                 texto_resultado += "Nenhum disco físico acessível via smartctl.\n(Dica: Execute o VS Code/Terminal como Administrador)\n"
             else:
                 for dev in dispositivos:
                     caminho = dev["name"]
-                    res = subprocess.run(["smartctl", "-a", caminho, "-j"], capture_output=True, text=True)
-                    dados = json.loads(res.stdout)
+                    res = subprocess.run(
+                        ["smartctl", "-a", caminho, "-j"],
+                        capture_output=True,
+                        text=True,
+                        timeout=30
+                    )
+                    try:
+                        dados = json.loads(res.stdout)
+                    except json.JSONDecodeError:
+                        texto_resultado += f"\nDisco: {caminho}\n"
+                        texto_resultado += "Resultado indisponível: smartctl retornou dados inválidos.\n"
+                        continue
 
                     modelo = dados.get("model_name", caminho)
                     passou = dados.get("smart_status", {}).get("passed", None)
@@ -223,9 +242,14 @@ class MeuAidaApp(ctk.CTk):
         except Exception as e:
             texto_resultado += f"\n[Erro] Falha ao ler discos: {e}\n"
 
-        # Atualiza a caixa de texto na janela
+        self.after(
+            0,
+            lambda: self.atualizar_caixa_discos(texto_resultado)
+        )
+
+    def atualizar_caixa_discos(self, texto):
         self.caixa_discos.delete("1.0", "end")
-        self.caixa_discos.insert("end", texto_resultado)
+        self.caixa_discos.insert("end", texto)
 
     def montar_aba_placa(self):
         caixa_sistema = ctk.CTkTextbox(self.tab_placa, width=700, height=380, font=ctk.CTkFont(family="Consolas", size=13))
@@ -370,6 +394,8 @@ class MeuAidaApp(ctk.CTk):
         self.evento_parada = multiprocessing.Event()
         self.motivo_interrupcao = ""
         self.temperaturas_maximas = []
+        self.processos_teste = []
+        self.teste_em_execucao = True
         self.lbl_status_teste.configure(
             text=f"Executando teste de {nomes[tipo]} por {duracao // 60} minutos..."
         )
@@ -386,7 +412,7 @@ class MeuAidaApp(ctk.CTk):
         ).start()
 
     def parar_teste(self):
-        if hasattr(self, "evento_parada"):
+        if getattr(self, "teste_em_execucao", False):
             self.evento_parada.set()
             self.motivo_interrupcao = "Interrupção solicitada pelo usuário."
             self.lbl_status_teste.configure(
@@ -438,17 +464,33 @@ class MeuAidaApp(ctk.CTk):
         evento_parada = self.evento_parada
         resultado_gpu = []
         amostras_gpu = []
+        erro_execucao = ""
+        amostras_cpu = []
+        leituras_temperatura = []
+        tempo_total = 0.0
+        concluido_normalmente = False
 
         if tipo in ("cpu", "ambos"):
             componentes_testados.append("CPU")
             quantidade = psutil.cpu_count(logical=True) or 1
             for _ in range(quantidade):
-                processo = multiprocessing.Process(
-                    target=executar_carga_processador,
-                    args=(evento_parada,)
-                )
-                processo.start()
-                processos.append(processo)
+                try:
+                    processo = multiprocessing.Process(
+                        target=executar_carga_processador,
+                        args=(evento_parada,),
+                        daemon=True
+                    )
+                    processo.start()
+                    processos.append(processo)
+                except Exception as erro:
+                    erro_execucao = (
+                        f"Falha ao iniciar processo de carga da CPU: {erro}"
+                    )
+                    self.motivo_interrupcao = erro_execucao
+                    evento_parada.set()
+                    break
+
+        self.processos_teste = processos
 
         gpu_thread = None
         if tipo in ("gpu", "ambos"):
@@ -461,8 +503,6 @@ class MeuAidaApp(ctk.CTk):
             )
             gpu_thread.start()
 
-        amostras_cpu = []
-        leituras_temperatura = []
         while (
             time.monotonic() - inicio < duracao
             and not evento_parada.is_set()
@@ -487,13 +527,6 @@ class MeuAidaApp(ctk.CTk):
                         f"Temperatura de segurança excedida: {temperatura_atual:.1f} °C "
                         "(limite: 90 °C)."
                     )
-                    tempo_total = time.monotonic() - inicio
-                    concluido_normalmente = (
-                        tempo_total >= duracao
-                        and not evento_parada.is_set()
-                        and not self.motivo_interrupcao
-                    )
-
                     evento_parada.set()
             tempo_restante = max(
                 0,
@@ -508,12 +541,13 @@ class MeuAidaApp(ctk.CTk):
                 )
             )
 
-        evento_parada.set()
-        for processo in processos:
-            processo.join(timeout=3)
-            if processo.is_alive():
-                processo.terminate()
-                processo.join(timeout=3)
+        tempo_total = time.monotonic() - inicio
+        concluido_normalmente = (
+            tempo_total >= duracao
+            and not evento_parada.is_set()
+            and not self.motivo_interrupcao
+            and not erro_execucao
+        )
 
         if tipo in ("cpu", "ambos"):
             uso_medio = sum(amostras_cpu) / len(amostras_cpu) if amostras_cpu else 0
@@ -534,6 +568,13 @@ class MeuAidaApp(ctk.CTk):
             gpu_resultado = resultado_gpu[0] if resultado_gpu else (
                 "GPU: POSSÍVEL FALHA - o teste não retornou um resultado"
             )
+
+        evento_parada.set()
+        for processo in processos:
+            processo.join(timeout=3)
+            if processo.is_alive():
+                processo.terminate()
+                processo.join(timeout=3)
 
         secoes = []
         if cpu_resultado:
@@ -692,6 +733,7 @@ class MeuAidaApp(ctk.CTk):
         self.caixa_resultado_teste.delete("1.0", "end")
         self.caixa_resultado_teste.insert("end", texto)
         self.lbl_status_teste.configure(text="Teste concluído.")
+        self.teste_em_execucao = False
         self.btn_teste_cpu.configure(state="normal")
         self.btn_teste_gpu.configure(state="normal")
         self.btn_teste_ambos.configure(state="normal")
@@ -715,5 +757,6 @@ class MeuAidaApp(ctk.CTk):
         self.after(1000, self.atualizar_tempo_real)
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()
     app = MeuAidaApp()
     app.mainloop()
