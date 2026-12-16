@@ -5,6 +5,8 @@ import threading
 import multiprocessing
 import time
 import re
+import os
+from datetime import datetime
 import psutil
 import cpuinfo
 import wmi
@@ -66,6 +68,31 @@ def ler_temperatura_hardware():
     return temperaturas
 
 
+def ler_uso_gpu():
+    try:
+        resultado = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=utilization.gpu",
+                "--format=csv,noheader,nounits"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=3
+        )
+        if resultado.returncode == 0:
+            usos = [
+                float(valor.strip())
+                for valor in resultado.stdout.strip().splitlines()
+                if valor.strip()
+            ]
+            if usos:
+                return max(usos)
+    except (FileNotFoundError, subprocess.TimeoutExpired, ValueError):
+        pass
+    return None
+
+
 class MeuAidaApp(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -74,6 +101,10 @@ class MeuAidaApp(ctk.CTk):
         self.title("Meu Monitor de Hardware (Estilo AIDA64)")
         self.geometry("780x540")
         self.resizable(False, False)
+        self.arquivo_historico = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "historico_testes.json"
+        )
 
         # Título superior
         self.lbl_titulo = ctk.CTkLabel(
@@ -299,6 +330,14 @@ class MeuAidaApp(ctk.CTk):
         )
         self.btn_parar_teste.pack(side="left", expand=True, padx=5, pady=8)
 
+        self.btn_historico = ctk.CTkButton(
+            frame_botoes,
+            text="Ver Histórico",
+            command=self.exibir_historico,
+            state="normal"
+        )
+        self.btn_historico.pack(side="left", expand=True, padx=5, pady=8)
+
         self.lbl_status_teste = ctk.CTkLabel(
             self.tab_testes,
             text="Nenhum teste em execução.",
@@ -398,6 +437,7 @@ class MeuAidaApp(ctk.CTk):
         processos = []
         evento_parada = self.evento_parada
         resultado_gpu = []
+        amostras_gpu = []
 
         if tipo in ("cpu", "ambos"):
             componentes_testados.append("CPU")
@@ -428,6 +468,9 @@ class MeuAidaApp(ctk.CTk):
             and not evento_parada.is_set()
         ):
             amostras_cpu.append(psutil.cpu_percent(interval=1))
+            uso_gpu = ler_uso_gpu()
+            if uso_gpu is not None:
+                amostras_gpu.append(uso_gpu)
             temperaturas = ler_temperatura_hardware()
             leituras_temperatura.extend(temperaturas)
             temperaturas_numericas = []
@@ -444,6 +487,13 @@ class MeuAidaApp(ctk.CTk):
                         f"Temperatura de segurança excedida: {temperatura_atual:.1f} °C "
                         "(limite: 90 °C)."
                     )
+                    tempo_total = time.monotonic() - inicio
+                    concluido_normalmente = (
+                        tempo_total >= duracao
+                        and not evento_parada.is_set()
+                        and not self.motivo_interrupcao
+                    )
+
                     evento_parada.set()
             tempo_restante = max(
                 0,
@@ -468,7 +518,7 @@ class MeuAidaApp(ctk.CTk):
         if tipo in ("cpu", "ambos"):
             uso_medio = sum(amostras_cpu) / len(amostras_cpu) if amostras_cpu else 0
             uso_maximo = max(amostras_cpu) if amostras_cpu else 0
-            if evento_parada.is_set():
+            if not concluido_normalmente:
                 cpu_resultado = (
                     "CPU: INTERRUPPIDO - teste encerrado antes da duração configurada\n"
                     f"CPU: uso médio {uso_medio:.1f}% | uso máximo {uso_maximo:.1f}%"
@@ -491,13 +541,30 @@ class MeuAidaApp(ctk.CTk):
         if gpu_resultado:
             secoes.append(gpu_resultado)
 
+        uso_cpu_maximo = max(amostras_cpu) if amostras_cpu else 0
+        uso_gpu_maximo = max(amostras_gpu) if amostras_gpu else None
+        temperatura_maxima = (
+            max(self.temperaturas_maximas)
+            if self.temperaturas_maximas
+            else None
+        )
+
         texto = "=== RELATÓRIO SIMPLIFICADO ===\n"
         texto += f"Duração configurada: {duracao // 60} minutos\n"
+        texto += f"Tempo total de execução: {tempo_total:.1f} segundos\n"
+        if concluido_normalmente:
+            texto += "Finalização: concluído normalmente\n"
+        else:
+            texto += "Finalização: interrompido\n"
         texto += f"Componentes testados: {' e '.join(componentes_testados)}\n"
+        texto += f"Pico de uso da CPU: {uso_cpu_maximo:.1f}%\n"
+        if uso_gpu_maximo is not None:
+            texto += f"Pico de uso da GPU: {uso_gpu_maximo:.1f}%\n"
+        else:
+            texto += "Pico de uso da GPU: não disponível\n"
         texto += "\n".join(secoes)
 
-        if self.temperaturas_maximas:
-            temperatura_maxima = max(self.temperaturas_maximas)
+        if temperatura_maxima is not None:
             texto += f"\nTemperatura máxima monitorada: {temperatura_maxima:.1f} °C"
         else:
             texto += "\nTemperaturas: não disponíveis; nenhum sensor acessível foi detectado."
@@ -505,18 +572,121 @@ class MeuAidaApp(ctk.CTk):
         if self.motivo_interrupcao:
             texto += f"\nAviso: {self.motivo_interrupcao}"
 
-        if "POSSÍVEL FALHA" in texto:
-            resultado = "POSSÍVEL FALHA"
-        elif "INTERRUPPIDO" in texto:
-            resultado = "INTERRUPPIDO"
-        elif "INDETERMINADA" in texto:
-            resultado = "INDETERMINADO"
+        if (
+            temperatura_maxima is not None
+            and temperatura_maxima > 90
+        ):
+            resultado = "ALERTA TÉRMICO"
+        elif (
+            not concluido_normalmente
+            or "POSSÍVEL FALHA" in texto
+            or "INTERRUPPIDO" in texto
+            or "INDETERMINADA" in texto
+        ):
+            resultado = "TESTE INTERROMPIDO"
+        elif temperatura_maxima is not None and temperatura_maxima < 85:
+            resultado = "ESTÁVEL (Aprovado)"
+        elif temperatura_maxima is None:
+            resultado = "TESTE INTERROMPIDO"
         else:
-            resultado = "OK"
+            resultado = "ALERTA TÉRMICO"
 
-        texto += f"\n\nResultado geral: {resultado}"
+        texto += f"\n\nResultado automático: {resultado}"
+
+        dados_historico = {
+            "data_hora": datetime.now().isoformat(timespec="seconds"),
+            "tipo": tipo,
+            "duracao_configurada_segundos": duracao,
+            "tempo_total_segundos": round(tempo_total, 1),
+            "finalizacao": "normal" if concluido_normalmente else "interrompido",
+            "pico_cpu_percentual": round(uso_cpu_maximo, 1),
+            "pico_gpu_percentual": (
+                round(uso_gpu_maximo, 1)
+                if uso_gpu_maximo is not None
+                else None
+            ),
+            "temperatura_maxima_celsius": (
+                round(temperatura_maxima, 1)
+                if temperatura_maxima is not None
+                else None
+            ),
+            "resultado": resultado,
+            "motivo": self.motivo_interrupcao or None
+        }
+        self.salvar_historico(dados_historico)
 
         self.after(0, lambda: self.exibir_resultado_teste(texto))
+
+    def salvar_historico(self, resultado):
+        historico = []
+        if os.path.exists(self.arquivo_historico):
+            try:
+                with open(
+                    self.arquivo_historico,
+                    "r",
+                    encoding="utf-8"
+                ) as arquivo:
+                    historico = json.load(arquivo)
+            except (json.JSONDecodeError, OSError):
+                historico = []
+
+        historico.append(resultado)
+        historico = historico[-100:]
+
+        try:
+            with open(
+                self.arquivo_historico,
+                "w",
+                encoding="utf-8"
+            ) as arquivo:
+                json.dump(historico, arquivo, ensure_ascii=False, indent=2)
+        except OSError as erro:
+            self.after(
+                0,
+                lambda: self.lbl_status_teste.configure(
+                    text=f"Não foi possível salvar o histórico: {erro}"
+                )
+            )
+
+    def exibir_historico(self):
+        if not os.path.exists(self.arquivo_historico):
+            texto = "Nenhum teste foi registrado no histórico."
+        else:
+            try:
+                with open(
+                    self.arquivo_historico,
+                    "r",
+                    encoding="utf-8"
+                ) as arquivo:
+                    historico = json.load(arquivo)
+
+                linhas = ["=== HISTÓRICO DOS TESTES ==="]
+                for item in reversed(historico[-20:]):
+                    cpu = f"{item.get('pico_cpu_percentual', 0):.1f}%"
+                    gpu = item.get("pico_gpu_percentual")
+                    gpu_texto = f"{gpu:.1f}%" if gpu is not None else "não disponível"
+                    temperatura = item.get("temperatura_maxima_celsius")
+                    temperatura_texto = (
+                        f"{temperatura:.1f} °C"
+                        if temperatura is not None
+                        else "não disponível"
+                    )
+                    linhas.append(
+                        f"\n{item.get('data_hora', 'Data desconhecida')}"
+                        f" - {item.get('tipo', 'tipo desconhecido').upper()}"
+                        f"\nResultado: {item.get('resultado', 'desconhecido')}"
+                        f"\nFinalização: {item.get('finalizacao', 'desconhecida')}"
+                        f"\nPicos: CPU {cpu} | GPU {gpu_texto}"
+                        f"\nTemperatura máxima: {temperatura_texto}"
+                        f"\nDuração real: {item.get('tempo_total_segundos', 0):.1f} s"
+                    )
+                texto = "\n".join(linhas)
+            except (json.JSONDecodeError, OSError) as erro:
+                texto = f"Não foi possível ler o histórico: {erro}"
+
+        self.caixa_resultado_teste.delete("1.0", "end")
+        self.caixa_resultado_teste.insert("end", texto)
+        self.lbl_status_teste.configure(text="Histórico de testes exibido.")
 
     def exibir_resultado_teste(self, texto):
         self.caixa_resultado_teste.delete("1.0", "end")
