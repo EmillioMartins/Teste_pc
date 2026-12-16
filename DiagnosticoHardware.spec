@@ -2,9 +2,10 @@
 
 from PyInstaller.utils.hooks import collect_all
 
-pacotes = ["customtkinter", "reportlab", "wmi", "cpuinfo", "torch"]
+pacotes = ["customtkinter", "reportlab", "wmi", "cpuinfo", "numpy"]
 dados = []
 dependencias_ocultas = []
+dependencias_ocultas += ["torch", "torch.cuda", "torch.xpu"]
 
 for pacote in pacotes:
     collected_datas, collected_binaries, collected_hiddenimports = collect_all(pacote)

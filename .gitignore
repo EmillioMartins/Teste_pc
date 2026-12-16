@@ -5,3 +5,8 @@ __pycache__/
 historico_testes.json
 validacao_relatorio.pdf
 relatorios/
+build/
+dist/
+config/
+historico/
+logs/

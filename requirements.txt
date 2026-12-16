@@ -5,3 +5,4 @@ customtkinter
 torch
 reportlab
 pyinstaller
+numpy
