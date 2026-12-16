@@ -12,6 +12,7 @@ import cpuinfo
 import wmi
 import customtkinter as ctk
 from monitor_desempenho import ler_dados_gpu, ler_frequencia_cpu
+from gpu_diagnostico import executar_carga_gpu
 
 # Configuração visual (Tema Escuro moderno)
 ctk.set_appearance_mode("dark")
@@ -421,40 +422,24 @@ class MeuAidaApp(ctk.CTk):
             )
 
     def executar_teste_gpu(self, duracao, evento_parada):
-        try:
-            import torch
-        except ImportError:
-            return "GPU: INDETERMINADA - suporte CUDA não instalado (pacote torch ausente)."
+        resultado = executar_carga_gpu(duracao, evento_parada)
+        compatibilidade = ", ".join(resultado["compatibilidade"])
+        mensagem = resultado["mensagem"]
+        if resultado["estado"] == "NAO_SUPORTADO":
+            mensagem = f"GPU: NÃO SUPORTADO - {mensagem}"
 
-        if not torch.cuda.is_available():
-            return "GPU: INDETERMINADA - CUDA não disponível ou placa não compatível."
+        dados_gpu = ler_dados_gpu()
+        memoria_usada = dados_gpu["memoria_usada_mb"]
+        memoria_total = dados_gpu["memoria_total_mb"]
 
-        try:
-            dispositivo = torch.device("cuda")
-            matriz = torch.randn((2048, 2048), device=dispositivo)
-            inicio = time.monotonic()
-            operacoes = 0
-
-            while (
-                time.monotonic() - inicio < duracao
-                and not evento_parada.is_set()
-            ):
-                matriz = torch.matmul(matriz, matriz)
-                torch.cuda.synchronize()
-                operacoes += 1
-
-            if evento_parada.is_set():
-                return "GPU: INTERRUPPIDO - teste encerrado antes da duração configurada."
-
-            nome_gpu = torch.cuda.get_device_name(0)
-            memoria = torch.cuda.max_memory_allocated(0) / (1024**2)
-            return (
-                f"GPU: OK - {nome_gpu}\n"
-                f"GPU: {operacoes} ciclos de cálculo concluídos\n"
-                f"GPU: pico de memória registrado: {memoria:.0f} MB"
+        if memoria_usada is not None and memoria_total is not None:
+            mensagem += (
+                f"\nGPU: memória registrada {memoria_usada:.0f} MB "
+                f"de {memoria_total:.0f} MB"
             )
-        except Exception as erro:
-            return f"GPU: POSSÍVEL FALHA - erro durante o teste: {erro}"
+
+        mensagem += f"\nGPU: compatibilidade detectada: {compatibilidade}"
+        return mensagem
 
     def executar_teste(self, tipo, duracao):
         inicio = time.monotonic()
@@ -636,9 +621,13 @@ class MeuAidaApp(ctk.CTk):
             not concluido_normalmente
             or "POSSÍVEL FALHA" in texto
             or "INTERRUPPIDO" in texto
-            or "INDETERMINADA" in texto
         ):
             resultado = "TESTE INTERROMPIDO"
+        elif (
+            "NÃO SUPORTADO" in texto
+            or "INDETERMINADA" in texto
+        ):
+            resultado = "TESTE NÃO SUPORTADO"
         elif temperatura_maxima is not None and temperatura_maxima < 85:
             resultado = "ESTÁVEL (Aprovado)"
         elif temperatura_maxima is None:
