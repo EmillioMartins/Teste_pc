@@ -34,6 +34,16 @@ from relatorio_geral import (
     MODULOS_SUPORTADOS,
     normalizar_estado,
 )
+from portatil import (
+    carregar_configuracoes,
+    caminho_historico_seguro,
+    caminho_relatorio_seguro,
+    espaco_disponivel_mb,
+    verificar_espaco_para_relatorio,
+    migrar_historico_legado,
+    registrar_log,
+    identificar_equipamento,
+)
 
 # Configuração visual (Tema Escuro moderno)
 ctk.set_appearance_mode("dark")
@@ -124,10 +134,17 @@ class MeuAidaApp(ctk.CTk):
         self.title("Meu Monitor de Hardware (Estilo AIDA64)")
         self.geometry("780x540")
         self.resizable(False, False)
-        self.arquivo_historico = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "historico_testes.json"
+        self.configuracoes_portateis = carregar_configuracoes()
+        self.identificador_equipamento = identificar_equipamento()
+        self.arquivo_historico = caminho_historico_seguro()
+        migrar_historico_legado(
+            os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                "historico_testes.json",
+            ),
+            self.arquivo_historico,
         )
+        self.pasta_relatorios_portatil = caminho_relatorio_seguro()
         self.cadeado_historico = threading.RLock()
         self.protocol("WM_DELETE_WINDOW", self.encerrar_aplicacao)
 
@@ -145,6 +162,17 @@ class MeuAidaApp(ctk.CTk):
             font=ctk.CTkFont(size=12, weight="bold"),
         )
         self.lbl_status_sistema.pack(pady=(0, 5))
+
+        self.lbl_status_portatil = ctk.CTkLabel(
+            self,
+            text=(
+                f"Equipamento: {self.identificador_equipamento} | "
+                f"Histórico portátil: {self.arquivo_historico}"
+            ),
+            text_color="#95A5A6",
+            font=ctk.CTkFont(size=10),
+        )
+        self.lbl_status_portatil.pack(pady=(0, 3))
 
         # Sistema de Abas (estilo menu lateral/superior do AIDA64)
         self.abas = ctk.CTkTabview(self, width=740, height=450)
@@ -1323,10 +1351,7 @@ class MeuAidaApp(ctk.CTk):
         self.caixa_resultado_relatorio_geral.insert("end", texto)
 
     def montar_aba_relatorio(self):
-        pasta_relatorios = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "relatorios",
-        )
+        pasta_relatorios = str(self.pasta_relatorios_portatil)
         os.makedirs(pasta_relatorios, exist_ok=True)
         self.pasta_relatorios = pasta_relatorios
 
@@ -1396,6 +1421,19 @@ class MeuAidaApp(ctk.CTk):
         if not caminho_pdf:
             return
 
+        pasta_destino = os.path.dirname(caminho_pdf)
+        if not verificar_espaco_para_relatorio(pasta_destino, mb_minimos=10):
+            registrar_log(
+                "Espaço insuficiente para gerar relatório.",
+                "relatorios",
+            )
+            self.lbl_status_relatorio.configure(
+                text="Espaço insuficiente no destino para gerar o PDF."
+            )
+            self.btn_gerar_relatorio.configure(state="normal")
+            self.campo_titulo_relatorio.configure(state="normal")
+            return
+
         self.btn_gerar_relatorio.configure(state="disabled")
         self.campo_titulo_relatorio.configure(state="disabled")
         self.lbl_status_relatorio.configure(
@@ -1419,12 +1457,20 @@ class MeuAidaApp(ctk.CTk):
                 self.arquivo_historico,
                 cabecalho="Laudo Técnico Completo",
             )
+            registrar_log(
+                f"Relatório gerado: {caminho_pdf}",
+                "relatorios",
+            )
             texto = (
                 "Relatório técnico gerado com sucesso.\n"
                 f"Arquivo: {caminho_pdf}\n"
             )
             erro = None
         except Exception as excecao:
+            registrar_log(
+                f"Falha ao gerar relatório: {excecao}",
+                "relatorios",
+            )
             texto = f"Falha ao gerar o relatório técnico: {excecao}"
             erro = excecao
 
