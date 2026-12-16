@@ -29,6 +29,11 @@ from diagnostico_rede import executar_ping, DESTINO_PADRAO
 from relatorio_pdf import gerar_pdf
 from diagnostico_bateria import diagnosticar_bateria
 from tkinter import filedialog
+from relatorio_geral import (
+    gerar_consolidado,
+    MODULOS_SUPORTADOS,
+    normalizar_estado,
+)
 
 # Configuração visual (Tema Escuro moderno)
 ctk.set_appearance_mode("dark")
@@ -155,6 +160,7 @@ class MeuAidaApp(ctk.CTk):
         self.tab_rede = self.abas.add("Rede")
         self.tab_relatorio = self.abas.add("Relatório Técnico")
         self.tab_bateria = self.abas.add("Bateria")
+        self.tab_relatorio_geral = self.abas.add("Relatório Geral")
 
         # Monta o conteúdo de cada aba
         self.montar_aba_geral()
@@ -167,6 +173,7 @@ class MeuAidaApp(ctk.CTk):
         self.montar_aba_rede()
         self.montar_aba_relatorio()
         self.montar_aba_bateria()
+        self.montar_aba_relatorio_geral()
 
         # Inicia a atualização automática da CPU e RAM
         self.atualizar_tempo_real()
@@ -1140,6 +1147,180 @@ class MeuAidaApp(ctk.CTk):
             text=f"Rede - {resultado['estado']}",
             text_color="#2CC985",
         )
+
+    def montar_aba_relatorio_geral(self):
+        frame_acoes = ctk.CTkFrame(self.tab_relatorio_geral)
+        frame_acoes.pack(fill="x", padx=15, pady=(12, 8))
+
+        self.btn_atualizar_relatorio_geral = ctk.CTkButton(
+            frame_acoes,
+            text="Atualizar Relatório Geral",
+            command=self.atualizar_relatorio_geral,
+        )
+        self.btn_atualizar_relatorio_geral.pack(
+            side="left",
+            expand=True,
+            padx=5,
+            pady=8,
+        )
+
+        self.lbl_status_relatorio_geral = ctk.CTkLabel(
+            self.tab_relatorio_geral,
+            text="Nenhum relatório consolidado nesta sessão.",
+            font=ctk.CTkFont(weight="bold"),
+        )
+        self.lbl_status_relatorio_geral.pack(
+            anchor="w",
+            padx=20,
+            pady=(8, 4),
+        )
+
+        self.frame_resumo_geral = ctk.CTkFrame(self.tab_relatorio_geral)
+        self.frame_resumo_geral.pack(fill="x", padx=15, pady=5)
+
+        self.labels_resumo_geral = {}
+        textos_resumo = (
+            ("executados", "Executados"),
+            ("aprovados", "Aprovados"),
+            ("alertas", "Alertas"),
+            ("reprovados", "Reprovados"),
+            ("nao_executados", "Não executados"),
+        )
+        for chave, texto in textos_resumo:
+            frame = ctk.CTkFrame(self.frame_resumo_geral)
+            frame.pack(side="left", expand=True, padx=4, pady=8)
+            ctk.CTkLabel(
+                frame,
+                text=texto,
+                font=ctk.CTkFont(size=12),
+            ).pack(pady=(5, 2))
+            label = ctk.CTkLabel(
+                frame,
+                text="0",
+                font=ctk.CTkFont(size=18, weight="bold"),
+            )
+            label.pack(pady=(2, 5))
+            self.labels_resumo_geral[chave] = label
+
+        frame_teste = ctk.CTkFrame(self.tab_relatorio_geral)
+        frame_teste.pack(fill="x", padx=15, pady=5)
+
+        ctk.CTkLabel(
+            frame_teste,
+            text="Detalhar módulo:",
+            font=ctk.CTkFont(weight="bold"),
+        ).pack(side="left", padx=(10, 8))
+
+        self.selecao_detalhe_geral = ctk.CTkSegmentedButton(
+            frame_teste,
+            values=["Todos"],
+        )
+        self.selecao_detalhe_geral.set("Todos")
+        self.selecao_detalhe_geral.pack(side="left", padx=5)
+        self.selecao_detalhe_geral.configure(
+            command=self.exibir_detalhe_relatorio_geral
+        )
+
+        self.caixa_resultado_relatorio_geral = ctk.CTkTextbox(
+            self.tab_relatorio_geral,
+            width=700,
+            height=260,
+            font=ctk.CTkFont(family="Consolas", size=12),
+        )
+        self.caixa_resultado_relatorio_geral.pack(
+            padx=15,
+            pady=(5, 10),
+        )
+        self.consolidado_geral = None
+        self.atualizar_relatorio_geral()
+
+    def atualizar_relatorio_geral(self):
+        consolidado = gerar_consolidado(self.arquivo_historico)
+        self.consolidado_geral = consolidado
+        contagem = consolidado["contagem"]
+
+        for chave, label in self.labels_resumo_geral.items():
+            label.configure(text=str(contagem[chave]))
+
+        situacoes = consolidado["situacoes"]
+        modulos_com_estado = [
+            f"{MODULOS_SUPORTADOS.get(tipo, tipo)}: {estado}"
+            for tipo, estado in situacoes.items()
+        ]
+
+        opcoes = ["Todos"] + [
+            MODULOS_SUPORTADOS.get(tipo, tipo)
+            for tipo in situacoes
+        ]
+        self.selecao_detalhe_geral.configure(values=opcoes)
+        self.selecao_detalhe_geral.set("Todos")
+
+        texto = "=== RELATÓRIO GERAL DO EQUIPAMENTO ===\n"
+        identificacao = consolidado["identificacao"]
+        texto += f"Nome do computador: {identificacao['nome_computador']}\n"
+        texto += f"Fabricante: {identificacao['fabricante']}\n"
+        texto += f"Modelo: {identificacao['modelo']}\n"
+        texto += f"Sistema: {identificacao['sistema_operacional']}\n"
+        texto += f"Arquitetura: {identificacao['arquitetura']}\n"
+        texto += f"Processador: {identificacao['processador']}\n"
+        texto += f"Placa-mãe: {identificacao['placa_mae']}\n"
+        texto += f"Memória RAM: {identificacao['memoria_ram']}\n"
+        texto += f"Placa de vídeo: {identificacao['placa_video']}\n"
+        texto += f"Data e hora: {identificacao['data_hora']}\n\n"
+        texto += "=== SITUAÇÃO DOS MÓDULOS ===\n"
+        texto += "\n".join(modulos_com_estado)
+        texto += f"\n\nResultado geral: {consolidado['resultado_geral']}"
+
+        if consolidado["problemas"]:
+            texto += "\n\nPrincipais problemas:\n"
+            texto += "\n".join(
+                f"- {problema}"
+                for problema in consolidado["problemas"]
+            )
+        else:
+            texto += "\n\nPrincipais problemas: nenhum identificado."
+
+        self.caixa_resultado_relatorio_geral.delete("1.0", "end")
+        self.caixa_resultado_relatorio_geral.insert("end", texto)
+        self.lbl_status_relatorio_geral.configure(
+            text=f"Resultado geral: {consolidado['resultado_geral']}"
+        )
+
+    def exibir_detalhe_relatorio_geral(self, nome_modulo):
+        if not self.consolidado_geral:
+            return
+        tipo_selecionado = None
+        for tipo, nome in MODULOS_SUPORTADOS.items():
+            if nome == nome_modulo:
+                tipo_selecionado = tipo
+                break
+
+        if nome_modulo == "Todos" or tipo_selecionado is None:
+            self.atualizar_relatorio_geral()
+            return
+
+        registro = self.consolidado_geral["registros"].get(tipo_selecionado)
+        if tipo_selecionado in ("cpu", "gpu") and "ambos" in (
+            self.consolidado_geral["registros"]
+        ):
+            registro = self.consolidado_geral["registros"]["ambos"]
+
+        if not registro:
+            texto = (
+                f"=== {nome_modulo} ===\n"
+                "Estado: NÃO EXECUTADO\n"
+                "Nenhum registro deste módulo foi encontrado."
+            )
+        else:
+            texto = f"=== {nome_modulo} ===\n"
+            texto += f"Estado: {normalizar_estado(registro)}\n"
+            texto += "\n".join(
+                f"{chave}: {valor}"
+                for chave, valor in registro.items()
+            )
+
+        self.caixa_resultado_relatorio_geral.delete("1.0", "end")
+        self.caixa_resultado_relatorio_geral.insert("end", texto)
 
     def montar_aba_relatorio(self):
         pasta_relatorios = os.path.join(

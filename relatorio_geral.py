@@ -204,21 +204,15 @@ def gerar_consolidado(caminho_historico):
     ultimos = selecionar_ultimo_registro_por_tipo(registros)
 
     situacoes = {}
-    modulos_obrigatorios = (
-        "cpu",
-        "gpu",
-        "ram",
-        "armazenamento",
-        "bateria",
-        "windows",
-        "rede",
-    )
 
     for tipo, nome in MODULOS_SUPORTADOS.items():
         if tipo in ("ambos", "cpu", "gpu"):
             continue
         if tipo not in situacoes:
             situacoes[tipo] = "NÃO EXECUTADO"
+
+    situacoes["cpu"] = "NÃO EXECUTADO"
+    situacoes["gpu"] = "NÃO EXECUTADO"
 
     if "ambos" in ultimos:
         situacoes["cpu"] = normalizar_estado(ultimos["ambos"])
