@@ -26,6 +26,7 @@ from diagnostico_windows import (
     executar_como_administrador,
 )
 from diagnostico_rede import executar_ping, DESTINO_PADRAO
+from relatorio_pdf import gerar_pdf
 
 # Configuração visual (Tema Escuro moderno)
 ctk.set_appearance_mode("dark")
@@ -140,6 +141,7 @@ class MeuAidaApp(ctk.CTk):
         self.tab_armazenamento = self.abas.add("Armazenamento")
         self.tab_windows = self.abas.add("Windows")
         self.tab_rede = self.abas.add("Rede")
+        self.tab_relatorio = self.abas.add("Relatório Técnico")
 
         # Monta o conteúdo de cada aba
         self.montar_aba_geral()
@@ -150,6 +152,7 @@ class MeuAidaApp(ctk.CTk):
         self.montar_aba_armazenamento()
         self.montar_aba_windows()
         self.montar_aba_rede()
+        self.montar_aba_relatorio()
 
         # Inicia a atualização automática da CPU e RAM
         self.atualizar_tempo_real()
@@ -1104,6 +1107,128 @@ class MeuAidaApp(ctk.CTk):
         self.btn_parar_rede.configure(state="disabled")
         self.campo_destino_rede.configure(state="normal")
         self.selecao_pacotes_rede.configure(state="normal")
+
+    def montar_aba_relatorio(self):
+        pasta_relatorios = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "relatorios",
+        )
+        os.makedirs(pasta_relatorios, exist_ok=True)
+        self.pasta_relatorios = pasta_relatorios
+
+        frame_titulo = ctk.CTkFrame(self.tab_relatorio)
+        frame_titulo.pack(fill="x", padx=15, pady=(12, 8))
+
+        ctk.CTkLabel(
+            frame_titulo,
+            text="Título do laudo:",
+            font=ctk.CTkFont(weight="bold"),
+        ).pack(side="left", padx=(10, 8), pady=10)
+
+        self.campo_titulo_relatorio = ctk.CTkEntry(
+            frame_titulo,
+            width=330,
+            placeholder_text="Laudo Técnico",
+        )
+        self.campo_titulo_relatorio.insert(0, "Laudo Técnico de Hardware")
+        self.campo_titulo_relatorio.pack(side="left", padx=5)
+
+        frame_acoes = ctk.CTkFrame(self.tab_relatorio)
+        frame_acoes.pack(fill="x", padx=15, pady=8)
+
+        self.btn_gerar_relatorio = ctk.CTkButton(
+            frame_acoes,
+            text="Gerar Relatório Técnico em PDF",
+            command=self.iniciar_geracao_relatorio,
+        )
+        self.btn_gerar_relatorio.pack(side="left", expand=True, padx=5, pady=8)
+
+        self.lbl_status_relatorio = ctk.CTkLabel(
+            self.tab_relatorio,
+            text="Nenhum relatório gerado nesta sessão.",
+            font=ctk.CTkFont(weight="bold"),
+        )
+        self.lbl_status_relatorio.pack(anchor="w", padx=20, pady=(8, 4))
+
+        self.caixa_resultado_relatorio = ctk.CTkTextbox(
+            self.tab_relatorio,
+            width=700,
+            height=330,
+            font=ctk.CTkFont(family="Consolas", size=13),
+        )
+        self.caixa_resultado_relatorio.pack(padx=15, pady=(5, 10))
+        self.caixa_resultado_relatorio.insert(
+            "end",
+            "O relatório consolidará o hardware identificado e os resultados "
+            "presentes no histórico atual.\n"
+        )
+
+    def iniciar_geracao_relatorio(self):
+        titulo = self.campo_titulo_relatorio.get().strip()
+        if not titulo:
+            titulo = "Laudo Técnico de Hardware"
+
+        nome_seguro = re.sub(r'[<>:"/\\\\|?*]', "_", titulo)
+        nome_arquivo = (
+            f"{datetime.now():%Y%m%d_%H%M%S}_{nome_seguro}.pdf"
+        )
+        caminho_pdf = os.path.join(
+            self.pasta_relatorios,
+            nome_arquivo,
+        )
+
+        self.btn_gerar_relatorio.configure(state="disabled")
+        self.campo_titulo_relatorio.configure(state="disabled")
+        self.lbl_status_relatorio.configure(
+            text="Coletando dados e gerando relatório..."
+        )
+
+        threading.Thread(
+            target=self.executar_geracao_relatorio,
+            args=(caminho_pdf, titulo),
+            daemon=True,
+        ).start()
+
+    def executar_geracao_relatorio(self, caminho_pdf, titulo):
+        try:
+            gerar_pdf(
+                caminho_pdf,
+                self.arquivo_historico,
+                cabecalho=titulo,
+            )
+            texto = (
+                "Relatório técnico gerado com sucesso.\n"
+                f"Arquivo: {caminho_pdf}\n"
+            )
+            erro = None
+        except Exception as excecao:
+            texto = f"Falha ao gerar o relatório técnico: {excecao}"
+            erro = excecao
+
+        self.after(
+            0,
+            lambda: self.exibir_resultado_relatorio(texto, caminho_pdf, erro),
+        )
+
+    def exibir_resultado_relatorio(self, texto, caminho_pdf, erro):
+        self.caixa_resultado_relatorio.delete("1.0", "end")
+        self.caixa_resultado_relatorio.insert("end", texto)
+        self.btn_gerar_relatorio.configure(state="normal")
+        self.campo_titulo_relatorio.configure(state="normal")
+
+        if erro is None:
+            self.lbl_status_relatorio.configure(
+                text="Relatório técnico concluído."
+            )
+            if os.name == "nt":
+                try:
+                    os.startfile(caminho_pdf)
+                except OSError:
+                    pass
+        else:
+            self.lbl_status_relatorio.configure(
+                text="Falha ao gerar o relatório técnico."
+            )
 
     def executar_teste_gpu(self, duracao, evento_parada):
         resultado = executar_carga_gpu(duracao, evento_parada)
