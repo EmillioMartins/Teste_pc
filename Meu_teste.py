@@ -1478,7 +1478,7 @@ class MeuAidaApp(ctk.CTk):
         elif temperatura_maxima is not None and temperatura_maxima < 85:
             resultado = "ESTÁVEL (Aprovado)"
         elif temperatura_maxima is None:
-            resultado = "TESTE INTERROMPIDO"
+            resultado = "ATENÇÃO"
         else:
             resultado = "ALERTA TÉRMICO"
 

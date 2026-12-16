@@ -115,12 +115,20 @@ def calcular_classificacao(registros):
         if registro.get("tipo")
     }
 
+    componentes_executados = set(tipos_executados)
+    if "ambos" in componentes_executados:
+        componentes_executados.update({"cpu", "gpu"})
+
     tipos_obrigatorios = {
+        "cpu",
+        "gpu",
         "ram",
         "armazenamento",
         "windows",
         "rede",
     }
+
+    tipos_nao_executados = tipos_obrigatorios - componentes_executados
 
     for registro in registros:
         resultado = str(registro.get("resultado", "")).upper()
@@ -136,7 +144,6 @@ def calcular_classificacao(registros):
                 f"{registro.get('motivo') or resultado}"
             )
 
-    tipos_nao_executados = tipos_obrigatorios - tipos_executados
     if falhas:
         return "REPROVADO", "Falhas ou interrupções identificadas nos testes."
     if tipos_nao_executados:
@@ -148,6 +155,8 @@ def calcular_classificacao(registros):
 
     if any("ALERTA" in estado for estado in estados):
         return "ATENÇÃO", "Foi detectada uma condição que requer avaliação."
+    if "ATENÇÃO" in estados:
+        return "ATENÇÃO", "Limitação ou condição que requer avaliação foi registrada."
     return "APROVADO", "Os módulos registrados não apresentaram falhas."
 
 
