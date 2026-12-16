@@ -398,11 +398,13 @@ class MeuAidaApp(ctk.CTk):
         texto += "\n".join(secoes)
 
         if "POSSÍVEL FALHA" in texto:
-            texto += "\n\nResultado geral: POSSÍVEL FALHA"
+            resultado = "POSSÍVEL FALHA"
         elif "INDETERMINADA" in texto:
-            texto += "\n\nResultado geral: INDETERMINADO"
+            resultado = "INDETERMINADO"
         else:
-            texto += "\n\nResultado geral: OK"
+            resultado = "OK"
+
+        texto += f"\n\nResultado geral: {resultado}"
 
         self.after(0, lambda: self.exibir_resultado_teste(texto))
 
