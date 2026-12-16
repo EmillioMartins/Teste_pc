@@ -11,6 +11,7 @@ import psutil
 import cpuinfo
 import wmi
 import customtkinter as ctk
+from monitor_desempenho import ler_dados_gpu, ler_frequencia_cpu
 
 # Configuração visual (Tema Escuro moderno)
 ctk.set_appearance_mode("dark")
@@ -464,6 +465,7 @@ class MeuAidaApp(ctk.CTk):
         evento_parada = self.evento_parada
         resultado_gpu = []
         amostras_gpu = []
+        amostras_frequencia_cpu = []
         erro_execucao = ""
         amostras_cpu = []
         leituras_temperatura = []
@@ -508,9 +510,12 @@ class MeuAidaApp(ctk.CTk):
             and not evento_parada.is_set()
         ):
             amostras_cpu.append(psutil.cpu_percent(interval=1))
-            uso_gpu = ler_uso_gpu()
-            if uso_gpu is not None:
-                amostras_gpu.append(uso_gpu)
+            frequencia_cpu = ler_frequencia_cpu()
+            if frequencia_cpu is not None:
+                amostras_frequencia_cpu.append(frequencia_cpu)
+            dados_gpu = ler_dados_gpu()
+            if dados_gpu["uso_percentual"] is not None:
+                amostras_gpu.append(dados_gpu["uso_percentual"])
             temperaturas = ler_temperatura_hardware()
             leituras_temperatura.extend(temperaturas)
             temperaturas_numericas = []
@@ -584,6 +589,11 @@ class MeuAidaApp(ctk.CTk):
 
         uso_cpu_maximo = max(amostras_cpu) if amostras_cpu else 0
         uso_gpu_maximo = max(amostras_gpu) if amostras_gpu else None
+        frequencia_cpu_maxima = (
+            max(amostras_frequencia_cpu)
+            if amostras_frequencia_cpu
+            else None
+        )
         temperatura_maxima = (
             max(self.temperaturas_maximas)
             if self.temperaturas_maximas
@@ -599,6 +609,10 @@ class MeuAidaApp(ctk.CTk):
             texto += "Finalização: interrompido\n"
         texto += f"Componentes testados: {' e '.join(componentes_testados)}\n"
         texto += f"Pico de uso da CPU: {uso_cpu_maximo:.1f}%\n"
+        if frequencia_cpu_maxima is not None:
+            texto += f"Frequência máxima registrada da CPU: {frequencia_cpu_maxima:.0f} MHz\n"
+        else:
+            texto += "Frequência da CPU: não disponível\n"
         if uso_gpu_maximo is not None:
             texto += f"Pico de uso da GPU: {uso_gpu_maximo:.1f}%\n"
         else:
@@ -641,6 +655,11 @@ class MeuAidaApp(ctk.CTk):
             "tempo_total_segundos": round(tempo_total, 1),
             "finalizacao": "normal" if concluido_normalmente else "interrompido",
             "pico_cpu_percentual": round(uso_cpu_maximo, 1),
+            "frequencia_cpu_maxima_mhz": (
+                round(frequencia_cpu_maxima, 0)
+                if frequencia_cpu_maxima is not None
+                else None
+            ),
             "pico_gpu_percentual": (
                 round(uso_gpu_maximo, 1)
                 if uso_gpu_maximo is not None
@@ -707,9 +726,15 @@ class MeuAidaApp(ctk.CTk):
                     gpu = item.get("pico_gpu_percentual")
                     gpu_texto = f"{gpu:.1f}%" if gpu is not None else "não disponível"
                     temperatura = item.get("temperatura_maxima_celsius")
+                    frequencia = item.get("frequencia_cpu_maxima_mhz")
                     temperatura_texto = (
                         f"{temperatura:.1f} °C"
                         if temperatura is not None
+                        else "não disponível"
+                    )
+                    frequencia_texto = (
+                        f"{frequencia:.0f} MHz"
+                        if frequencia is not None
                         else "não disponível"
                     )
                     linhas.append(
@@ -719,6 +744,7 @@ class MeuAidaApp(ctk.CTk):
                         f"\nFinalização: {item.get('finalizacao', 'desconhecida')}"
                         f"\nPicos: CPU {cpu} | GPU {gpu_texto}"
                         f"\nTemperatura máxima: {temperatura_texto}"
+                        f"\nFrequência máxima da CPU: {frequencia_texto}"
                         f"\nDuração real: {item.get('tempo_total_segundos', 0):.1f} s"
                     )
                 texto = "\n".join(linhas)
