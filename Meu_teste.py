@@ -13,6 +13,10 @@ import wmi
 import customtkinter as ctk
 from monitor_desempenho import ler_dados_gpu, ler_frequencia_cpu
 from gpu_diagnostico import executar_carga_gpu
+from teste_memoria import (
+    executar_teste_memoria,
+    obter_informacoes_memoria,
+)
 
 # Configuração visual (Tema Escuro moderno)
 ctk.set_appearance_mode("dark")
@@ -123,12 +127,14 @@ class MeuAidaApp(ctk.CTk):
         self.tab_discos = self.abas.add("Saúde dos Discos (S.M.A.R.T.)")
         self.tab_placa = self.abas.add("Placa-Mãe e Sistema")
         self.tab_testes = self.abas.add("Testes de Estresse")
+        self.tab_memoria = self.abas.add("Memória RAM")
 
         # Monta o conteúdo de cada aba
         self.montar_aba_geral()
         self.montar_aba_discos()
         self.montar_aba_placa()
         self.montar_aba_testes()
+        self.montar_aba_memoria()
 
         # Inicia a atualização automática da CPU e RAM
         self.atualizar_tempo_real()
@@ -421,6 +427,204 @@ class MeuAidaApp(ctk.CTk):
                 text="Interrupção solicitada. Encerrando o teste..."
             )
 
+    def montar_aba_memoria(self):
+        informacoes = obter_informacoes_memoria()
+        limite_seguro = informacoes["limite_seguro_mb"]
+
+        opcoes = [128, 256, 512]
+        opcoes = [
+            tamanho
+            for tamanho in opcoes
+            if tamanho <= limite_seguro
+        ]
+        if limite_seguro >= 1024:
+            opcoes.append(1024)
+        if not opcoes:
+            opcoes = [max(16, limite_seguro)]
+
+        frame_quantidade = ctk.CTkFrame(self.tab_memoria)
+        frame_quantidade.pack(fill="x", padx=15, pady=(12, 8))
+        ctk.CTkLabel(
+            frame_quantidade,
+            text="Quantidade a testar:",
+            font=ctk.CTkFont(weight="bold")
+        ).pack(side="left", padx=(10, 8), pady=10)
+
+        self.selecao_memoria = ctk.CTkSegmentedButton(
+            frame_quantidade,
+            values=[f"{tamanho} MB" for tamanho in opcoes]
+        )
+        self.selecao_memoria.set(f"{opcoes[0]} MB")
+        self.selecao_memoria.pack(side="left", padx=5)
+
+        ctk.CTkLabel(
+            frame_quantidade,
+            text=f"Limite seguro: {limite_seguro} MB",
+            text_color="#F39C12"
+        ).pack(side="right", padx=10)
+
+        frame_controles = ctk.CTkFrame(self.tab_memoria)
+        frame_controles.pack(fill="x", padx=15, pady=8)
+
+        self.btn_teste_memoria = ctk.CTkButton(
+            frame_controles,
+            text="Iniciar Teste de RAM",
+            command=self.iniciar_teste_memoria
+        )
+        self.btn_teste_memoria.pack(side="left", expand=True, padx=5, pady=8)
+
+        self.btn_parar_memoria = ctk.CTkButton(
+            frame_controles,
+            text="Parar Teste",
+            command=self.parar_teste_memoria,
+            fg_color="#C0392B",
+            hover_color="#922B21",
+            state="disabled"
+        )
+        self.btn_parar_memoria.pack(side="left", expand=True, padx=5, pady=8)
+
+        self.progresso_memoria = ctk.CTkProgressBar(
+            self.tab_memoria,
+            width=700
+        )
+        self.progresso_memoria.pack(padx=15, pady=(8, 4))
+        self.progresso_memoria.set(0)
+
+        self.lbl_status_memoria = ctk.CTkLabel(
+            self.tab_memoria,
+            text="Aguardando início do teste.",
+            font=ctk.CTkFont(weight="bold")
+        )
+        self.lbl_status_memoria.pack(anchor="w", padx=20, pady=(4, 2))
+
+        self.caixa_resultado_memoria = ctk.CTkTextbox(
+            self.tab_memoria,
+            width=700,
+            height=260,
+            font=ctk.CTkFont(family="Consolas", size=13)
+        )
+        self.caixa_resultado_memoria.pack(padx=15, pady=(5, 10))
+        self.caixa_resultado_memoria.insert(
+            "end",
+            "Limitação: este teste em execução no Windows não substitui "
+            "ferramentas especializadas iniciadas fora do sistema operacional.\n"
+        )
+
+    def iniciar_teste_memoria(self):
+        texto_quantidade = self.selecao_memoria.get()
+        quantidade_mb = int(texto_quantidade.split()[0])
+
+        self.evento_parada_memoria = threading.Event()
+        self.btn_teste_memoria.configure(state="disabled")
+        self.btn_parar_memoria.configure(state="normal")
+        self.selecao_memoria.configure(state="disabled")
+        self.progresso_memoria.set(0)
+        self.lbl_status_memoria.configure(
+            text=f"Testando {quantidade_mb} MB de RAM..."
+        )
+        self.caixa_resultado_memoria.delete("1.0", "end")
+
+        threading.Thread(
+            target=self.executar_teste_memoria,
+            args=(quantidade_mb,),
+            daemon=True
+        ).start()
+
+    def parar_teste_memoria(self):
+        if hasattr(self, "evento_parada_memoria"):
+            self.evento_parada_memoria.set()
+            self.lbl_status_memoria.configure(
+                text="Interrupção solicitada. Encerrando o teste de RAM..."
+            )
+
+    def executar_teste_memoria(self, quantidade_mb):
+        try:
+            resultado = executar_teste_memoria(
+                quantidade_mb,
+                self.evento_parada_memoria,
+                lambda progresso, status: self.after(
+                    0,
+                    lambda p=progresso, s=status: self.atualizar_teste_memoria(
+                        p,
+                        s
+                    )
+                )
+            )
+        except (ValueError, RuntimeError, MemoryError) as erro:
+            resultado = {
+                "estado": "TESTE INTERROMPIDO",
+                "quantidade_solicitada_mb": quantidade_mb,
+                "quantidade_testada_mb": 0,
+                "erros_encontrados": 1,
+                "detalhes_erros": [str(erro)],
+                "duracao_segundos": 0,
+                "finalizacao": "Falha antes do início",
+                "progresso_percentual": 0,
+                "limite_seguro_mb": obter_informacoes_memoria()["limite_seguro_mb"],
+            }
+        except Exception as erro:
+            resultado = {
+                "estado": "TESTE INTERROMPIDO",
+                "quantidade_solicitada_mb": quantidade_mb,
+                "quantidade_testada_mb": 0,
+                "erros_encontrados": 1,
+                "detalhes_erros": [f"Erro inesperado: {erro}"],
+                "duracao_segundos": 0,
+                "finalizacao": "Falha inesperada",
+                "progresso_percentual": 0,
+                "limite_seguro_mb": obter_informacoes_memoria()["limite_seguro_mb"],
+            }
+
+        dados_historico = {
+            "data_hora": datetime.now().isoformat(timespec="seconds"),
+            "tipo": "ram",
+            "quantidade_solicitada_mb": resultado["quantidade_solicitada_mb"],
+            "quantidade_testada_mb": resultado["quantidade_testada_mb"],
+            "erros_encontrados": resultado["erros_encontrados"],
+            "tempo_total_segundos": resultado["duracao_segundos"],
+            "finalizacao": resultado["finalizacao"],
+            "resultado": resultado["estado"],
+            "motivo": (
+                "; ".join(resultado["detalhes_erros"])
+                if resultado["detalhes_erros"]
+                else None
+            ),
+        }
+        self.salvar_historico(dados_historico)
+        self.after(0, lambda: self.exibir_resultado_memoria(resultado))
+
+    def atualizar_teste_memoria(self, progresso, status):
+        self.progresso_memoria.set(progresso / 100)
+        self.lbl_status_memoria.configure(text=status)
+
+    def exibir_resultado_memoria(self, resultado):
+        texto = "=== RELATÓRIO DO TESTE DE MEMÓRIA RAM ===\n"
+        texto += f"Quantidade solicitada: {resultado['quantidade_solicitada_mb']} MB\n"
+        texto += f"Quantidade testada: {resultado['quantidade_testada_mb']} MB\n"
+        texto += f"Duração: {resultado['duracao_segundos']:.2f} segundos\n"
+        texto += f"Finalização: {resultado['finalizacao']}\n"
+        texto += f"Erros encontrados: {resultado['erros_encontrados']}\n"
+        texto += f"Resultado automático: {resultado['estado']}\n"
+        texto += "\nObservação: o teste executado no Windows não substitui "
+        texto += "ferramentas especializadas iniciadas fora do sistema operacional."
+
+        if resultado["detalhes_erros"]:
+            texto += "\n\nDetalhes:\n"
+            texto += "\n".join(
+                f"- {erro}"
+                for erro in resultado["detalhes_erros"]
+            )
+
+        self.caixa_resultado_memoria.delete("1.0", "end")
+        self.caixa_resultado_memoria.insert("end", texto)
+        self.progresso_memoria.set(
+            resultado["progresso_percentual"] / 100
+        )
+        self.lbl_status_memoria.configure(text="Teste de RAM concluído.")
+        self.btn_teste_memoria.configure(state="normal")
+        self.btn_parar_memoria.configure(state="disabled")
+        self.selecao_memoria.configure(state="normal")
+
     def executar_teste_gpu(self, duracao, evento_parada):
         resultado = executar_carga_gpu(duracao, evento_parada)
         compatibilidade = ", ".join(resultado["compatibilidade"])
@@ -711,6 +915,20 @@ class MeuAidaApp(ctk.CTk):
 
                 linhas = ["=== HISTÓRICO DOS TESTES ==="]
                 for item in reversed(historico[-20:]):
+                    if item.get("tipo") == "ram":
+                        linhas.append(
+                            f"\n{item.get('data_hora', 'Data desconhecida')}"
+                            " - MEMÓRIA RAM"
+                            f"\nResultado: {item.get('resultado', 'desconhecido')}"
+                            f"\nQuantidade testada: "
+                            f"{item.get('quantidade_testada_mb', 0)} MB"
+                            f"\nErros encontrados: "
+                            f"{item.get('erros_encontrados', 0)}"
+                            f"\nDuração real: "
+                            f"{item.get('tempo_total_segundos', 0):.2f} s"
+                        )
+                        continue
+
                     cpu = f"{item.get('pico_cpu_percentual', 0):.1f}%"
                     gpu = item.get("pico_gpu_percentual")
                     gpu_texto = f"{gpu:.1f}%" if gpu is not None else "não disponível"
