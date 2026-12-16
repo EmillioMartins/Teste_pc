@@ -17,6 +17,10 @@ from teste_memoria import (
     executar_teste_memoria,
     obter_informacoes_memoria,
 )
+from benchmark_armazenamento import (
+    executar_benchmark,
+    listar_unidades,
+)
 
 # Configuração visual (Tema Escuro moderno)
 ctk.set_appearance_mode("dark")
@@ -128,6 +132,7 @@ class MeuAidaApp(ctk.CTk):
         self.tab_placa = self.abas.add("Placa-Mãe e Sistema")
         self.tab_testes = self.abas.add("Testes de Estresse")
         self.tab_memoria = self.abas.add("Memória RAM")
+        self.tab_armazenamento = self.abas.add("Armazenamento")
 
         # Monta o conteúdo de cada aba
         self.montar_aba_geral()
@@ -135,6 +140,7 @@ class MeuAidaApp(ctk.CTk):
         self.montar_aba_placa()
         self.montar_aba_testes()
         self.montar_aba_memoria()
+        self.montar_aba_armazenamento()
 
         # Inicia a atualização automática da CPU e RAM
         self.atualizar_tempo_real()
@@ -625,6 +631,209 @@ class MeuAidaApp(ctk.CTk):
         self.btn_parar_memoria.configure(state="disabled")
         self.selecao_memoria.configure(state="normal")
 
+    def montar_aba_armazenamento(self):
+        unidades = listar_unidades()
+        self.opcoes_armazenamento = unidades
+
+        if unidades:
+            valores = [
+                f"{item['dispositivo']} ({item['montagem']})"
+                for item in unidades
+            ]
+        else:
+            valores = ["Nenhuma unidade disponível"]
+
+        frame_configuracao = ctk.CTkFrame(self.tab_armazenamento)
+        frame_configuracao.pack(fill="x", padx=15, pady=(12, 8))
+
+        ctk.CTkLabel(
+            frame_configuracao,
+            text="Unidade:",
+            font=ctk.CTkFont(weight="bold")
+        ).pack(side="left", padx=(10, 8), pady=10)
+
+        self.selecao_unidade = ctk.CTkSegmentedButton(
+            frame_configuracao,
+            values=valores
+        )
+        self.selecao_unidade.set(valores[0])
+        self.selecao_unidade.pack(side="left", padx=5)
+
+        frame_tamanho = ctk.CTkFrame(self.tab_armazenamento)
+        frame_tamanho.pack(fill="x", padx=15, pady=8)
+
+        ctk.CTkLabel(
+            frame_tamanho,
+            text="Arquivo temporário:",
+            font=ctk.CTkFont(weight="bold")
+        ).pack(side="left", padx=(10, 8), pady=10)
+
+        opcoes_tamanho = ["128 MB", "256 MB", "512 MB"]
+        self.selecao_tamanho_disco = ctk.CTkSegmentedButton(
+            frame_tamanho,
+            values=opcoes_tamanho
+        )
+        self.selecao_tamanho_disco.set("128 MB")
+        self.selecao_tamanho_disco.pack(side="left", padx=5)
+
+        frame_controles = ctk.CTkFrame(self.tab_armazenamento)
+        frame_controles.pack(fill="x", padx=15, pady=8)
+
+        self.btn_teste_disco = ctk.CTkButton(
+            frame_controles,
+            text="Iniciar Benchmark",
+            command=self.iniciar_benchmark_armazenamento,
+            state="normal" if unidades else "disabled"
+        )
+        self.btn_teste_disco.pack(side="left", expand=True, padx=5, pady=8)
+
+        self.btn_parar_disco = ctk.CTkButton(
+            frame_controles,
+            text="Parar Teste",
+            command=self.parar_benchmark_armazenamento,
+            fg_color="#C0392B",
+            hover_color="#922B21",
+            state="disabled"
+        )
+        self.btn_parar_disco.pack(side="left", expand=True, padx=5, pady=8)
+
+        self.progresso_disco = ctk.CTkProgressBar(
+            self.tab_armazenamento,
+            width=700
+        )
+        self.progresso_disco.pack(padx=15, pady=(8, 4))
+        self.progresso_disco.set(0)
+
+        self.lbl_status_disco = ctk.CTkLabel(
+            self.tab_armazenamento,
+            text="Aguardando início do benchmark.",
+            font=ctk.CTkFont(weight="bold")
+        )
+        self.lbl_status_disco.pack(anchor="w", padx=20, pady=(4, 2))
+
+        self.caixa_resultado_disco = ctk.CTkTextbox(
+            self.tab_armazenamento,
+            width=700,
+            height=260,
+            font=ctk.CTkFont(family="Consolas", size=13)
+        )
+        self.caixa_resultado_disco.pack(padx=15, pady=(5, 10))
+
+        for unidade in unidades:
+            self.caixa_resultado_disco.insert(
+                "end",
+                f"{unidade['dispositivo']} ({unidade['montagem']}): "
+                f"{unidade['espaco_livre_mb']} MB livres\n"
+            )
+
+    def iniciar_benchmark_armazenamento(self):
+        indice = self.selecao_unidade.get()
+        unidade = None
+        for item in self.opcoes_armazenamento:
+            descricao = f"{item['dispositivo']} ({item['montagem']})"
+            if descricao == indice:
+                unidade = item
+                break
+
+        if unidade is None:
+            return
+
+        quantidade_mb = int(
+            self.selecao_tamanho_disco.get().split()[0]
+        )
+        self.evento_parada_disco = threading.Event()
+        self.btn_teste_disco.configure(state="disabled")
+        self.btn_parar_disco.configure(state="normal")
+        self.selecao_unidade.configure(state="disabled")
+        self.selecao_tamanho_disco.configure(state="disabled")
+        self.progresso_disco.set(0)
+        self.lbl_status_disco.configure(
+            text=f"Iniciando benchmark em {unidade['montagem']}..."
+        )
+
+        threading.Thread(
+            target=self.executar_benchmark_armazenamento,
+            args=(unidade["montagem"], quantidade_mb),
+            daemon=True
+        ).start()
+
+    def parar_benchmark_armazenamento(self):
+        if hasattr(self, "evento_parada_disco"):
+            self.evento_parada_disco.set()
+            self.lbl_status_disco.configure(
+                text="Interrupção solicitada. Limpando arquivo temporário..."
+            )
+
+    def executar_benchmark_armazenamento(self, montagem, quantidade_mb):
+        resultado = executar_benchmark(
+            montagem,
+            quantidade_mb,
+            self.evento_parada_disco,
+            lambda progresso, status: self.after(
+                0,
+                lambda p=progresso, s=status: self.atualizar_benchmark(
+                    p,
+                    s
+                )
+            )
+        )
+
+        dados_historico = {
+            "data_hora": datetime.now().isoformat(timespec="seconds"),
+            "tipo": "armazenamento",
+            "unidade": resultado["unidade"],
+            "espaco_livre_mb": resultado["espaco_livre_mb"],
+            "quantidade_testada_mb": resultado["quantidade_testada_mb"],
+            "gravacao_mb_por_segundo": resultado["gravacao_mb_por_segundo"],
+            "leitura_mb_por_segundo": resultado["leitura_mb_por_segundo"],
+            "tempo_total_segundos": resultado["duracao_segundos"],
+            "finalizacao": resultado["finalizacao"],
+            "resultado": resultado["estado"],
+            "motivo": (
+                resultado["finalizacao"]
+                if resultado["estado"] != "CONCLUÍDO"
+                else None
+            ),
+        }
+        self.salvar_historico(dados_historico)
+        self.after(0, lambda: self.exibir_resultado_armazenamento(resultado))
+
+    def atualizar_benchmark(self, progresso, status):
+        self.progresso_disco.set(progresso / 100)
+        self.lbl_status_disco.configure(text=status)
+
+    def exibir_resultado_armazenamento(self, resultado):
+        texto = "=== BENCHMARK DE ARMAZENAMENTO ===\n"
+        texto += f"Unidade: {resultado['unidade']}\n"
+        texto += f"Espaço livre antes do teste: {resultado['espaco_livre_mb']} MB\n"
+        texto += f"Quantidade testada: {resultado['quantidade_testada_mb']} MB\n"
+        texto += f"Duração: {resultado['duracao_segundos']:.2f} segundos\n"
+        texto += f"Velocidade de gravação: "
+        if resultado["gravacao_mb_por_segundo"] is not None:
+            texto += f"{resultado['gravacao_mb_por_segundo']:.2f} MB/s\n"
+        else:
+            texto += "não disponível\n"
+        texto += "Velocidade de leitura: "
+        if resultado["leitura_mb_por_segundo"] is not None:
+            texto += f"{resultado['leitura_mb_por_segundo']:.2f} MB/s\n"
+        else:
+            texto += "não disponível\n"
+        texto += f"Finalização: {resultado['finalizacao']}\n"
+        texto += f"Resultado: {resultado['estado']}"
+
+        self.caixa_resultado_disco.delete("1.0", "end")
+        self.caixa_resultado_disco.insert("end", texto)
+        self.progresso_disco.set(
+            1 if resultado["estado"] == "CONCLUÍDO" else 0
+        )
+        self.lbl_status_disco.configure(
+            text="Benchmark de armazenamento concluído."
+        )
+        self.btn_teste_disco.configure(state="normal")
+        self.btn_parar_disco.configure(state="disabled")
+        self.selecao_unidade.configure(state="normal")
+        self.selecao_tamanho_disco.configure(state="normal")
+
     def executar_teste_gpu(self, duracao, evento_parada):
         resultado = executar_carga_gpu(duracao, evento_parada)
         compatibilidade = ", ".join(resultado["compatibilidade"])
@@ -924,6 +1133,27 @@ class MeuAidaApp(ctk.CTk):
                             f"{item.get('quantidade_testada_mb', 0)} MB"
                             f"\nErros encontrados: "
                             f"{item.get('erros_encontrados', 0)}"
+                            f"\nDuração real: "
+                            f"{item.get('tempo_total_segundos', 0):.2f} s"
+                        )
+                        continue
+
+                    if item.get("tipo") == "armazenamento":
+                        gravacao = item.get("gravacao_mb_por_segundo")
+                        leitura = item.get("leitura_mb_por_segundo")
+                        linhas.append(
+                            f"\n{item.get('data_hora', 'Data desconhecida')}"
+                            " - ARMAZENAMENTO"
+                            f"\nResultado: {item.get('resultado', 'desconhecido')}"
+                            f"\nUnidade: {item.get('unidade', 'desconhecida')}"
+                            f"\nGravação: "
+                            f"{gravacao:.2f} MB/s"
+                            if gravacao is not None
+                            else "\nGravação: não disponível"
+                            f"\nLeitura: "
+                            f"{leitura:.2f} MB/s"
+                            if leitura is not None
+                            else "\nLeitura: não disponível"
                             f"\nDuração real: "
                             f"{item.get('tempo_total_segundos', 0):.2f} s"
                         )
