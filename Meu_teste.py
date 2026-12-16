@@ -13,6 +13,9 @@ import customtkinter as ctk
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
+DURACOES_TESTE = (5, 10, 20)
+
+
 def executar_carga_processador(evento_parada):
     while not evento_parada.is_set():
         for _ in range(100000):
@@ -213,7 +216,7 @@ class MeuAidaApp(ctk.CTk):
 
         self.selecao_duracao = ctk.CTkSegmentedButton(
             frame_configuracao,
-            values=["5 minutos", "10 minutos", "20 minutos"]
+            values=[f"{duracao} minutos" for duracao in DURACOES_TESTE]
         )
         self.selecao_duracao.set("5 minutos")
         self.selecao_duracao.pack(side="left", padx=5)
