@@ -3,3 +3,5 @@ __pycache__/
 *.py[cod]
 .vscode/
 historico_testes.json
+validacao_relatorio.pdf
+relatorios/
