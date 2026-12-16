@@ -121,6 +121,8 @@ class MeuAidaApp(ctk.CTk):
             os.path.dirname(os.path.abspath(__file__)),
             "historico_testes.json"
         )
+        self.cadeado_historico = threading.RLock()
+        self.protocol("WM_DELETE_WINDOW", self.encerrar_aplicacao)
 
         # Título superior
         self.lbl_titulo = ctk.CTkLabel(
@@ -129,14 +131,22 @@ class MeuAidaApp(ctk.CTk):
         )
         self.lbl_titulo.pack(pady=(15, 10))
 
+        self.lbl_status_sistema = ctk.CTkLabel(
+            self,
+            text="Sistema integrado - aguardando diagnóstico",
+            text_color="#3B8ED0",
+            font=ctk.CTkFont(size=12, weight="bold"),
+        )
+        self.lbl_status_sistema.pack(pady=(0, 5))
+
         # Sistema de Abas (estilo menu lateral/superior do AIDA64)
         self.abas = ctk.CTkTabview(self, width=740, height=450)
         self.abas.pack(padx=20, pady=10)
 
-        self.tab_geral = self.abas.add("Resumo e Tempo Real")
-        self.tab_discos = self.abas.add("Saúde dos Discos (S.M.A.R.T.)")
-        self.tab_placa = self.abas.add("Placa-Mãe e Sistema")
-        self.tab_testes = self.abas.add("Testes de Estresse")
+        self.tab_geral = self.abas.add("Monitoramento em Tempo Real")
+        self.tab_discos = self.abas.add("Saúde dos Discos")
+        self.tab_placa = self.abas.add("Resumo do Equipamento")
+        self.tab_testes = self.abas.add("CPU e GPU")
         self.tab_memoria = self.abas.add("Memória RAM")
         self.tab_armazenamento = self.abas.add("Armazenamento")
         self.tab_windows = self.abas.add("Windows")
@@ -642,6 +652,10 @@ class MeuAidaApp(ctk.CTk):
         self.btn_teste_memoria.configure(state="normal")
         self.btn_parar_memoria.configure(state="disabled")
         self.selecao_memoria.configure(state="normal")
+        self.lbl_status_sistema.configure(
+            text="Memória RAM - teste concluído",
+            text_color="#2CC985",
+        )
 
     def montar_aba_armazenamento(self):
         unidades = listar_unidades()
@@ -845,6 +859,10 @@ class MeuAidaApp(ctk.CTk):
         self.btn_parar_disco.configure(state="disabled")
         self.selecao_unidade.configure(state="normal")
         self.selecao_tamanho_disco.configure(state="normal")
+        self.lbl_status_sistema.configure(
+            text="Armazenamento - benchmark concluído",
+            text_color="#2CC985",
+        )
 
     def montar_aba_windows(self):
         frame_acoes = ctk.CTkFrame(self.tab_windows)
@@ -942,6 +960,10 @@ class MeuAidaApp(ctk.CTk):
             text=f"Diagnóstico concluído: {resultado['estado']}"
         )
         self.btn_verificar_windows.configure(state="normal")
+        self.lbl_status_sistema.configure(
+            text=f"Windows - {resultado['estado']}",
+            text_color="#2CC985",
+        )
 
     def montar_aba_rede(self):
         frame_destino = ctk.CTkFrame(self.tab_rede)
@@ -1107,6 +1129,10 @@ class MeuAidaApp(ctk.CTk):
         self.btn_parar_rede.configure(state="disabled")
         self.campo_destino_rede.configure(state="normal")
         self.selecao_pacotes_rede.configure(state="normal")
+        self.lbl_status_sistema.configure(
+            text=f"Rede - {resultado['estado']}",
+            text_color="#2CC985",
+        )
 
     def montar_aba_relatorio(self):
         pasta_relatorios = os.path.join(
@@ -1182,6 +1208,10 @@ class MeuAidaApp(ctk.CTk):
         self.lbl_status_relatorio.configure(
             text="Coletando dados e gerando relatório..."
         )
+        self.lbl_status_sistema.configure(
+            text="Relatório técnico - geração em andamento",
+            text_color="#F39C12",
+        )
 
         threading.Thread(
             target=self.executar_geracao_relatorio,
@@ -1220,6 +1250,10 @@ class MeuAidaApp(ctk.CTk):
             self.lbl_status_relatorio.configure(
                 text="Relatório técnico concluído."
             )
+            self.lbl_status_sistema.configure(
+                text="Relatório técnico - concluído",
+                text_color="#2CC985",
+            )
             if os.name == "nt":
                 try:
                     os.startfile(caminho_pdf)
@@ -1228,6 +1262,10 @@ class MeuAidaApp(ctk.CTk):
         else:
             self.lbl_status_relatorio.configure(
                 text="Falha ao gerar o relatório técnico."
+            )
+            self.lbl_status_sistema.configure(
+                text="Relatório técnico - falha",
+                text_color="#E74C3C",
             )
 
     def executar_teste_gpu(self, duracao, evento_parada):
@@ -1476,35 +1514,39 @@ class MeuAidaApp(ctk.CTk):
         self.after(0, lambda: self.exibir_resultado_teste(texto))
 
     def salvar_historico(self, resultado):
-        historico = []
-        if os.path.exists(self.arquivo_historico):
+        with self.cadeado_historico:
+            historico = []
+            if os.path.exists(self.arquivo_historico):
+                try:
+                    with open(
+                        self.arquivo_historico,
+                        "r",
+                        encoding="utf-8"
+                    ) as arquivo:
+                        historico = json.load(arquivo)
+                except (json.JSONDecodeError, OSError):
+                    historico = []
+
+            if not isinstance(historico, list):
+                historico = []
+            historico.append(resultado)
+            historico = historico[-100:]
+
             try:
                 with open(
                     self.arquivo_historico,
-                    "r",
+                    "w",
                     encoding="utf-8"
                 ) as arquivo:
-                    historico = json.load(arquivo)
-            except (json.JSONDecodeError, OSError):
-                historico = []
-
-        historico.append(resultado)
-        historico = historico[-100:]
-
-        try:
-            with open(
-                self.arquivo_historico,
-                "w",
-                encoding="utf-8"
-            ) as arquivo:
-                json.dump(historico, arquivo, ensure_ascii=False, indent=2)
-        except OSError as erro:
-            self.after(
-                0,
-                lambda: self.lbl_status_teste.configure(
-                    text=f"Não foi possível salvar o histórico: {erro}"
+                    json.dump(historico, arquivo, ensure_ascii=False, indent=2)
+            except OSError as erro:
+                self.after(
+                    0,
+                    lambda: self.lbl_status_sistema.configure(
+                        text=f"Não foi possível salvar o histórico: {erro}",
+                        text_color="#E74C3C",
+                    )
                 )
-            )
 
     def exibir_historico(self):
         if not os.path.exists(self.arquivo_historico):
@@ -1632,6 +1674,10 @@ class MeuAidaApp(ctk.CTk):
         self.caixa_resultado_teste.delete("1.0", "end")
         self.caixa_resultado_teste.insert("end", texto)
         self.lbl_status_teste.configure(text="Teste concluído.")
+        self.lbl_status_sistema.configure(
+            text="CPU/GPU - teste concluído",
+            text_color="#2CC985",
+        )
         self.teste_em_execucao = False
         self.btn_teste_cpu.configure(state="normal")
         self.btn_teste_gpu.configure(state="normal")
@@ -1654,6 +1700,25 @@ class MeuAidaApp(ctk.CTk):
 
         # Repete a cada 1000 milissegundos (1 segundo)
         self.after(1000, self.atualizar_tempo_real)
+
+    def encerrar_aplicacao(self):
+        eventos = (
+            getattr(self, "evento_parada", None),
+            getattr(self, "evento_parada_memoria", None),
+            getattr(self, "evento_parada_disco", None),
+            getattr(self, "evento_parada_rede", None),
+        )
+        for evento in eventos:
+            if evento is not None:
+                evento.set()
+
+        if getattr(self, "processos_teste", None):
+            for processo in self.processos_teste:
+                if processo.is_alive():
+                    processo.terminate()
+                    processo.join(timeout=1)
+
+        self.destroy()
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()
