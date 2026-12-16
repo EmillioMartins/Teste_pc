@@ -278,10 +278,13 @@ class MeuAidaApp(ctk.CTk):
         except Exception as e:
             texto_resultado += f"\n[Erro] Falha ao ler discos: {e}\n"
 
-        self.after(
-            0,
-            lambda: self.atualizar_caixa_discos(texto_resultado)
-        )
+        try:
+            self.after(
+                0,
+                lambda: self.atualizar_caixa_discos(texto_resultado)
+            )
+        except RuntimeError:
+            pass
 
     def atualizar_caixa_discos(self, texto):
         self.caixa_discos.delete("1.0", "end")
