@@ -4,3 +4,4 @@ WMI
 customtkinter
 torch
 reportlab
+pyinstaller
