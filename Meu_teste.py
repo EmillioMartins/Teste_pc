@@ -27,6 +27,8 @@ from diagnostico_windows import (
 )
 from diagnostico_rede import executar_ping, DESTINO_PADRAO
 from relatorio_pdf import gerar_pdf
+from diagnostico_bateria import diagnosticar_bateria
+from tkinter import filedialog
 
 # Configuração visual (Tema Escuro moderno)
 ctk.set_appearance_mode("dark")
@@ -152,6 +154,7 @@ class MeuAidaApp(ctk.CTk):
         self.tab_windows = self.abas.add("Windows")
         self.tab_rede = self.abas.add("Rede")
         self.tab_relatorio = self.abas.add("Relatório Técnico")
+        self.tab_bateria = self.abas.add("Bateria")
 
         # Monta o conteúdo de cada aba
         self.montar_aba_geral()
@@ -163,6 +166,7 @@ class MeuAidaApp(ctk.CTk):
         self.montar_aba_windows()
         self.montar_aba_rede()
         self.montar_aba_relatorio()
+        self.montar_aba_bateria()
 
         # Inicia a atualização automática da CPU e RAM
         self.atualizar_tempo_real()
@@ -1271,6 +1275,268 @@ class MeuAidaApp(ctk.CTk):
                 text_color="#E74C3C",
             )
 
+    def montar_aba_bateria(self):
+        frame_limites = ctk.CTkFrame(self.tab_bateria)
+        frame_limites.pack(fill="x", padx=15, pady=(12, 8))
+
+        ctk.CTkLabel(
+            frame_limites,
+            text="Limites de desgaste:",
+            font=ctk.CTkFont(weight="bold"),
+        ).pack(side="left", padx=(10, 8), pady=10)
+
+        ctk.CTkLabel(frame_limites, text="ATENÇÃO").pack(side="left")
+        self.campo_bateria_atencao = ctk.CTkEntry(
+            frame_limites,
+            width=55,
+            justify="center",
+        )
+        self.campo_bateria_atencao.insert(0, "20")
+        self.campo_bateria_atencao.pack(side="left", padx=(5, 10))
+
+        ctk.CTkLabel(frame_limites, text="CRÍTICA").pack(side="left")
+        self.campo_bateria_critica = ctk.CTkEntry(
+            frame_limites,
+            width=55,
+            justify="center",
+        )
+        self.campo_bateria_critica.insert(0, "40")
+        self.campo_bateria_critica.pack(side="left", padx=(5, 10))
+
+        ctk.CTkLabel(
+            frame_limites,
+            text="%",
+            text_color="#F39C12",
+        ).pack(side="left")
+
+        frame_acoes = ctk.CTkFrame(self.tab_bateria)
+        frame_acoes.pack(fill="x", padx=15, pady=8)
+
+        self.btn_diagnostico_bateria = ctk.CTkButton(
+            frame_acoes,
+            text="Diagnosticar Bateria",
+            command=self.iniciar_diagnostico_bateria,
+        )
+        self.btn_diagnostico_bateria.pack(
+            side="left",
+            expand=True,
+            padx=5,
+            pady=8,
+        )
+
+        self.btn_salvar_bateria = ctk.CTkButton(
+            frame_acoes,
+            text="Salvar Relatório Individual",
+            command=self.salvar_relatorio_bateria,
+            state="disabled",
+        )
+        self.btn_salvar_bateria.pack(
+            side="left",
+            expand=True,
+            padx=5,
+            pady=8,
+        )
+
+        self.lbl_status_bateria = ctk.CTkLabel(
+            self.tab_bateria,
+            text="Aguardando diagnóstico da bateria.",
+            font=ctk.CTkFont(weight="bold"),
+        )
+        self.lbl_status_bateria.pack(anchor="w", padx=20, pady=(8, 4))
+
+        self.caixa_resultado_bateria = ctk.CTkTextbox(
+            self.tab_bateria,
+            width=700,
+            height=330,
+            font=ctk.CTkFont(family="Consolas", size=13),
+        )
+        self.caixa_resultado_bateria.pack(padx=15, pady=(5, 10))
+        self.caixa_resultado_bateria.insert(
+            "end",
+            "Não serão realizados ciclos artificiais de descarga.\n"
+            "Dados não disponíveis não serão classificados como defeito.\n",
+        )
+
+        self.resultado_bateria = None
+
+    def iniciar_diagnostico_bateria(self):
+        try:
+            limite_atencao = float(
+                self.campo_bateria_atencao.get().strip()
+            )
+            limite_critico = float(
+                self.campo_bateria_critica.get().strip()
+            )
+            if not 0 <= limite_atencao < limite_critico <= 100:
+                raise ValueError
+        except ValueError:
+            self.lbl_status_bateria.configure(
+                text="Limites inválidos. Use valores entre 0 e 100."
+            )
+            return
+
+        self.btn_diagnostico_bateria.configure(state="disabled")
+        self.btn_salvar_bateria.configure(state="disabled")
+        self.campo_bateria_atencao.configure(state="disabled")
+        self.campo_bateria_critica.configure(state="disabled")
+        self.lbl_status_bateria.configure(
+            text="Identificando bateria e lendo informações disponíveis..."
+        )
+        self.caixa_resultado_bateria.delete("1.0", "end")
+
+        threading.Thread(
+            target=self.executar_diagnostico_bateria,
+            args=(limite_atencao, limite_critico),
+            daemon=True,
+        ).start()
+
+    def executar_diagnostico_bateria(self, limite_atencao, limite_critico):
+        resultado = diagnosticar_bateria(
+            limite_atencao=limite_atencao,
+            limite_critico=limite_critico,
+        )
+        dados_historico = {
+            "data_hora": datetime.now().isoformat(timespec="seconds"),
+            "tipo": "bateria",
+            "tempo_total_segundos": resultado["duracao_segundos"],
+            "fabricante": resultado["fabricante"],
+            "modelo": resultado["modelo"],
+            "capacidade_original_mwh": resultado["capacidade_original_mwh"],
+            "capacidade_atual_mwh": resultado["capacidade_atual_mwh"],
+            "nivel_percentual": resultado["nivel_percentual"],
+            "tensao_mv": resultado["tensao_mv"],
+            "ciclos": resultado["ciclos"],
+            "saude_percentual": resultado["saude_percentual"],
+            "desgaste_percentual": resultado["desgaste_percentual"],
+            "estado_carregamento": resultado["estado_carregamento"],
+            "conectada": resultado["conectada"],
+            "finalizacao": "concluído",
+            "resultado": resultado["estado"],
+            "motivo": resultado["motivo"],
+        }
+        self.salvar_historico(dados_historico)
+        self.after(
+            0,
+            lambda: self.exibir_resultado_bateria(resultado),
+        )
+
+    def exibir_resultado_bateria(self, resultado):
+        self.resultado_bateria = resultado
+        texto = "=== DIAGNÓSTICO DE BATERIA ===\n"
+        texto += f"Fabricante: {resultado['fabricante']}\n"
+        texto += f"Modelo: {resultado['modelo']}\n"
+        texto += (
+            "Presença: "
+            f"{'identificada' if resultado['presente'] else 'não identificada'}\n"
+        )
+        texto += (
+            "Capacidade original: "
+            f"{resultado['capacidade_original_mwh']} mWh\n"
+            if resultado["capacidade_original_mwh"] is not None
+            else "Capacidade original: não disponível\n"
+        )
+        texto += (
+            "Capacidade atual: "
+            f"{resultado['capacidade_atual_mwh']} mWh\n"
+            if resultado["capacidade_atual_mwh"] is None
+            else "Capacidade atual: "
+            f"{resultado['capacidade_atual_mwh']} mWh\n"
+        )
+        texto += (
+            "Carga atual: "
+            f"{resultado['nivel_percentual']}%\n"
+            if resultado["nivel_percentual"] is not None
+            else "Carga atual: não disponível\n"
+        )
+        texto += (
+            "Tensão: "
+            f"{resultado['tensao_mv'] / 1000:.2f} V\n"
+            if resultado["tensao_mv"] is not None
+            else "Tensão: não disponível\n"
+        )
+        texto += f"Estado: {resultado['estado_carregamento']}\n"
+        texto += (
+            "Ciclos: "
+            f"{resultado['ciclos']}\n"
+            if resultado["ciclos"] is not None
+            else "Ciclos: não disponíveis\n"
+        )
+        texto += (
+            "Saúde estimada: "
+            f"{resultado['saude_percentual']:.1f}%\n"
+            if resultado["saude_percentual"] is not None
+            else "Saúde estimada: não disponível\n"
+        )
+        texto += (
+            "Desgaste estimado: "
+            f"{resultado['desgaste_percentual']:.1f}%\n"
+            if resultado["desgaste_percentual"] is not None
+            else "Desgaste estimado: não disponível\n"
+        )
+        texto += f"Classificação: {resultado['estado']}\n"
+        texto += f"Observação: {resultado['motivo']}\n"
+        if resultado["erro"]:
+            texto += f"Aviso técnico: {resultado['erro']}\n"
+        texto += (
+            "\nO diagnóstico não executa descarregamento artificial "
+            "nem altera a carga da bateria."
+        )
+
+        self.caixa_resultado_bateria.delete("1.0", "end")
+        self.caixa_resultado_bateria.insert("end", texto)
+        self.lbl_status_bateria.configure(
+            text=f"Diagnóstico concluído: {resultado['estado']}"
+        )
+        self.btn_diagnostico_bateria.configure(state="normal")
+        self.btn_salvar_bateria.configure(state="normal")
+        self.campo_bateria_atencao.configure(state="normal")
+        self.campo_bateria_critica.configure(state="normal")
+        self.lbl_status_sistema.configure(
+            text=f"Bateria - {resultado['estado']}",
+            text_color=(
+                "#E74C3C"
+                if resultado["estado"] == "CRÍTICA"
+                else "#F39C12"
+                if resultado["estado"] == "ATENÇÃO"
+                else "#2CC985"
+            ),
+        )
+
+    def salvar_relatorio_bateria(self):
+        if not self.resultado_bateria:
+            return
+
+        caminho = filedialog.asksaveasfilename(
+            defaultextension=".txt",
+            filetypes=[
+                ("Texto", "*.txt"),
+                ("Todos os arquivos", "*.*"),
+            ],
+            initialdir=os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                "relatorios",
+            ),
+            initialfile=(
+                f"bateria_{datetime.now():%Y%m%d_%H%M%S}.txt"
+            ),
+            title="Salvar relatório individual da bateria",
+        )
+        if not caminho:
+            return
+
+        resultado = self.resultado_bateria
+        texto = self.caixa_resultado_bateria.get("1.0", "end")
+        try:
+            with open(caminho, "w", encoding="utf-8") as arquivo:
+                arquivo.write(texto)
+            self.lbl_status_bateria.configure(
+                text=f"Relatório salvo em {caminho}"
+            )
+        except OSError as erro:
+            self.lbl_status_bateria.configure(
+                text=f"Falha ao salvar relatório: {erro}"
+            )
+
     def executar_teste_gpu(self, duracao, evento_parada):
         resultado = executar_carga_gpu(duracao, evento_parada)
         compatibilidade = ", ".join(resultado["compatibilidade"])
@@ -1565,6 +1831,31 @@ class MeuAidaApp(ctk.CTk):
 
                 linhas = ["=== HISTÓRICO DOS TESTES ==="]
                 for item in reversed(historico[-20:]):
+                    if item.get("tipo") == "bateria":
+                        saude = item.get("saude_percentual")
+                        desgaste = item.get("desgaste_percentual")
+                        saude_texto = (
+                            f"{saude:.1f}%"
+                            if saude is not None
+                            else "não disponível"
+                        )
+                        desgaste_texto = (
+                            f"{desgaste:.1f}%"
+                            if desgaste is not None
+                            else "não disponível"
+                        )
+                        linhas.append(
+                            f"\n{item.get('data_hora', 'Data desconhecida')}"
+                            " - BATERIA"
+                            f"\nResultado: {item.get('resultado', 'desconhecido')}"
+                            f"\nModelo: {item.get('modelo', 'não identificado')}"
+                            f"\nSaúde estimada: {saude_texto}"
+                            f"\nDesgaste estimado: {desgaste_texto}"
+                            f"\nDuração real: "
+                            f"{item.get('tempo_total_segundos', 0):.2f} s"
+                        )
+                        continue
+
                     if item.get("tipo") == "ram":
                         linhas.append(
                             f"\n{item.get('data_hora', 'Data desconhecida')}"
