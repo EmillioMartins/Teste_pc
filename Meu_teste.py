@@ -21,6 +21,10 @@ from benchmark_armazenamento import (
     executar_benchmark,
     listar_unidades,
 )
+from diagnostico_windows import (
+    executar_verificacao_sfc,
+    executar_como_administrador,
+)
 
 # Configuração visual (Tema Escuro moderno)
 ctk.set_appearance_mode("dark")
@@ -133,6 +137,7 @@ class MeuAidaApp(ctk.CTk):
         self.tab_testes = self.abas.add("Testes de Estresse")
         self.tab_memoria = self.abas.add("Memória RAM")
         self.tab_armazenamento = self.abas.add("Armazenamento")
+        self.tab_windows = self.abas.add("Windows")
 
         # Monta o conteúdo de cada aba
         self.montar_aba_geral()
@@ -141,6 +146,7 @@ class MeuAidaApp(ctk.CTk):
         self.montar_aba_testes()
         self.montar_aba_memoria()
         self.montar_aba_armazenamento()
+        self.montar_aba_windows()
 
         # Inicia a atualização automática da CPU e RAM
         self.atualizar_tempo_real()
@@ -834,6 +840,103 @@ class MeuAidaApp(ctk.CTk):
         self.selecao_unidade.configure(state="normal")
         self.selecao_tamanho_disco.configure(state="normal")
 
+    def montar_aba_windows(self):
+        frame_acoes = ctk.CTkFrame(self.tab_windows)
+        frame_acoes.pack(fill="x", padx=15, pady=(12, 8))
+
+        self.btn_verificar_windows = ctk.CTkButton(
+            frame_acoes,
+            text="Verificar Integridade do Windows",
+            command=self.iniciar_verificacao_windows
+        )
+        self.btn_verificar_windows.pack(side="left", expand=True, padx=5, pady=8)
+
+        administrador = executar_como_administrador()
+        texto_privilegio = (
+            "Execução atual: administrador"
+            if administrador
+            else "Execução atual: usuário comum - privilégios podem ser necessários"
+        )
+
+        self.lbl_status_windows = ctk.CTkLabel(
+            self.tab_windows,
+            text=f"{texto_privilegio}\nModo: sfc /verifyonly (sem reparos)",
+            font=ctk.CTkFont(weight="bold")
+        )
+        self.lbl_status_windows.pack(anchor="w", padx=20, pady=(8, 4))
+
+        self.caixa_resultado_windows = ctk.CTkTextbox(
+            self.tab_windows,
+            width=700,
+            height=330,
+            font=ctk.CTkFont(family="Consolas", size=13)
+        )
+        self.caixa_resultado_windows.pack(padx=15, pady=(5, 10))
+        self.caixa_resultado_windows.insert(
+            "end",
+            "O diagnóstico verifica os arquivos protegidos do Windows.\n"
+            "Nenhuma alteração ou reparo é realizado automaticamente.\n"
+        )
+
+    def iniciar_verificacao_windows(self):
+        self.btn_verificar_windows.configure(state="disabled")
+        self.lbl_status_windows.configure(
+            text="Executando sfc /verifyonly. Aguarde a conclusão..."
+        )
+        self.caixa_resultado_windows.delete("1.0", "end")
+        self.caixa_resultado_windows.insert(
+            "end",
+            "Verificação em andamento...\n"
+        )
+
+        threading.Thread(
+            target=self.executar_verificacao_windows,
+            daemon=True
+        ).start()
+
+    def executar_verificacao_windows(self):
+        resultado = executar_verificacao_sfc()
+        dados_historico = {
+            "data_hora": datetime.now().isoformat(timespec="seconds"),
+            "tipo": "windows",
+            "tempo_total_segundos": resultado["duracao_segundos"],
+            "finalizacao": resultado["estado"],
+            "resultado": resultado["estado"],
+            "motivo": resultado["mensagem"],
+            "administrador": resultado["administrador"],
+            "codigo_retorno": resultado.get("codigo_retorno"),
+        }
+        self.salvar_historico(dados_historico)
+        self.after(
+            0,
+            lambda: self.exibir_resultado_windows(resultado)
+        )
+
+    def exibir_resultado_windows(self, resultado):
+        texto = "=== DIAGNÓSTICO DE INTEGRIDADE DO WINDOWS ===\n"
+        texto += "Comando: sfc /verifyonly\n"
+        texto += "Modo: somente verificação, sem reparos\n"
+        texto += f"Estado: {resultado['estado']}\n"
+        texto += f"Resultado: {resultado['mensagem']}\n"
+        texto += f"Duração: {resultado['duracao_segundos']:.2f} segundos\n"
+        texto += (
+            "Privilégios: "
+            + ("administrador" if resultado["administrador"] else "usuário comum")
+            + "\n"
+        )
+        if resultado.get("codigo_retorno") is not None:
+            texto += f"Código de retorno: {resultado['codigo_retorno']}\n"
+
+        texto += "\n=== SAÍDA CAPTURADA ===\n"
+        texto += resultado["saida"].strip() or "Nenhuma saída capturada."
+
+        self.caixa_resultado_windows.delete("1.0", "end")
+        self.caixa_resultado_windows.insert("end", texto)
+        self.lbl_status_windows.configure(
+            text=f"Diagnóstico concluído: {resultado['estado']}"
+        )
+        self.btn_verificar_windows.configure(state="normal")
+
     def executar_teste_gpu(self, duracao, evento_parada):
         resultado = executar_carga_gpu(duracao, evento_parada)
         compatibilidade = ", ".join(resultado["compatibilidade"])
@@ -1154,6 +1257,23 @@ class MeuAidaApp(ctk.CTk):
                             f"{leitura:.2f} MB/s"
                             if leitura is not None
                             else "\nLeitura: não disponível"
+                            f"\nDuração real: "
+                            f"{item.get('tempo_total_segundos', 0):.2f} s"
+                        )
+                        continue
+
+                    if item.get("tipo") == "windows":
+                        privilegios = (
+                            "administrador"
+                            if item.get("administrador")
+                            else "usuário comum"
+                        )
+                        linhas.append(
+                            f"\n{item.get('data_hora', 'Data desconhecida')}"
+                            " - WINDOWS"
+                            f"\nResultado: {item.get('resultado', 'desconhecido')}"
+                            f"\nPrivilégios: {privilegios}"
+                            f"\nDescrição: {item.get('motivo', 'sem detalhes')}"
                             f"\nDuração real: "
                             f"{item.get('tempo_total_segundos', 0):.2f} s"
                         )
