@@ -202,6 +202,213 @@ class MeuAidaApp(ctk.CTk):
         caixa_sistema.insert("end", info)
         caixa_sistema.configure(state="disabled") # Trava edição do texto
 
+    def montar_aba_testes(self):
+        frame_configuracao = ctk.CTkFrame(self.tab_testes)
+        frame_configuracao.pack(fill="x", padx=15, pady=(12, 8))
+
+        ctk.CTkLabel(
+            frame_configuracao,
+            text="Duração do teste:",
+            font=ctk.CTkFont(weight="bold")
+        ).pack(side="left", padx=(10, 8), pady=10)
+
+        self.selecao_duracao = ctk.CTkSegmentedButton(
+            frame_configuracao,
+            values=["5 minutos", "10 minutos", "20 minutos"]
+        )
+        self.selecao_duracao.set("5 minutos")
+        self.selecao_duracao.pack(side="left", padx=5)
+
+        frame_botoes = ctk.CTkFrame(self.tab_testes)
+        frame_botoes.pack(fill="x", padx=15, pady=8)
+
+        self.btn_teste_cpu = ctk.CTkButton(
+            frame_botoes,
+            text="Testar CPU",
+            command=lambda: self.iniciar_teste("cpu")
+        )
+        self.btn_teste_cpu.pack(side="left", expand=True, padx=5, pady=8)
+
+        self.btn_teste_gpu = ctk.CTkButton(
+            frame_botoes,
+            text="Testar GPU",
+            command=lambda: self.iniciar_teste("gpu")
+        )
+        self.btn_teste_gpu.pack(side="left", expand=True, padx=5, pady=8)
+
+        self.btn_teste_ambos = ctk.CTkButton(
+            frame_botoes,
+            text="Testar Ambos",
+            command=lambda: self.iniciar_teste("ambos")
+        )
+        self.btn_teste_ambos.pack(side="left", expand=True, padx=5, pady=8)
+
+        self.lbl_status_teste = ctk.CTkLabel(
+            self.tab_testes,
+            text="Nenhum teste em execução.",
+            font=ctk.CTkFont(weight="bold")
+        )
+        self.lbl_status_teste.pack(anchor="w", padx=20, pady=(6, 2))
+
+        self.caixa_resultado_teste = ctk.CTkTextbox(
+            self.tab_testes,
+            width=700,
+            height=260,
+            font=ctk.CTkFont(family="Consolas", size=13)
+        )
+        self.caixa_resultado_teste.pack(padx=15, pady=(5, 10))
+
+    def iniciar_teste(self, tipo):
+        duracao_texto = self.selecao_duracao.get()
+        duracao = int(duracao_texto.split()[0]) * 60
+        nomes = {
+            "cpu": "CPU",
+            "gpu": "GPU",
+            "ambos": "CPU e GPU"
+        }
+
+        self.btn_teste_cpu.configure(state="disabled")
+        self.btn_teste_gpu.configure(state="disabled")
+        self.btn_teste_ambos.configure(state="disabled")
+        self.selecao_duracao.configure(state="disabled")
+        self.lbl_status_teste.configure(
+            text=f"Executando teste de {nomes[tipo]} por {duracao // 60} minutos..."
+        )
+        self.caixa_resultado_teste.delete("1.0", "end")
+        self.caixa_resultado_teste.insert(
+            "end",
+            "O teste está em execução. Não feche o programa até concluir.\n"
+        )
+
+        threading.Thread(
+            target=self.executar_teste,
+            args=(tipo, duracao),
+            daemon=True
+        ).start()
+
+    def executar_teste_gpu(self, duracao):
+        try:
+            import torch
+        except ImportError:
+            return "GPU: INDETERMINADA - suporte CUDA não instalado (pacote torch ausente)."
+
+        if not torch.cuda.is_available():
+            return "GPU: INDETERMINADA - CUDA não disponível ou placa não compatível."
+
+        try:
+            dispositivo = torch.device("cuda")
+            matriz = torch.randn((2048, 2048), device=dispositivo)
+            inicio = time.monotonic()
+            operacoes = 0
+
+            while time.monotonic() - inicio < duracao:
+                matriz = torch.matmul(matriz, matriz)
+                torch.cuda.synchronize()
+                operacoes += 1
+
+            nome_gpu = torch.cuda.get_device_name(0)
+            memoria = torch.cuda.max_memory_allocated(0) / (1024**2)
+            return (
+                f"GPU: OK - {nome_gpu}\n"
+                f"GPU: {operacoes} ciclos de cálculo concluídos\n"
+                f"GPU: pico de memória registrado: {memoria:.0f} MB"
+            )
+        except Exception as erro:
+            return f"GPU: POSSÍVEL FALHA - erro durante o teste: {erro}"
+
+    def executar_teste(self, tipo, duracao):
+        inicio = time.monotonic()
+        cpu_resultado = ""
+        gpu_resultado = ""
+        processos = []
+        evento_parada = multiprocessing.Event()
+        resultado_gpu = []
+
+        if tipo in ("cpu", "ambos"):
+            quantidade = psutil.cpu_count(logical=True) or 1
+            for _ in range(quantidade):
+                processo = multiprocessing.Process(
+                    target=executar_carga_processador,
+                    args=(evento_parada,)
+                )
+                processo.start()
+                processos.append(processo)
+
+        gpu_thread = None
+        if tipo in ("gpu", "ambos"):
+            gpu_thread = threading.Thread(
+                target=lambda: resultado_gpu.append(
+                    self.executar_teste_gpu(duracao)
+                ),
+                daemon=True
+            )
+            gpu_thread.start()
+
+        amostras_cpu = []
+        while time.monotonic() - inicio < duracao:
+            amostras_cpu.append(psutil.cpu_percent(interval=1))
+            tempo_restante = max(
+                0,
+                int(duracao - (time.monotonic() - inicio))
+            )
+            minutos = tempo_restante // 60
+            segundos = tempo_restante % 60
+            self.after(
+                0,
+                lambda m=minutos, s=segundos: self.lbl_status_teste.configure(
+                    text=f"Teste em execução: {m:02d}:{s:02d} restantes"
+                )
+            )
+
+        evento_parada.set()
+        for processo in processos:
+            processo.join(timeout=3)
+            if processo.is_alive():
+                processo.terminate()
+                processo.join(timeout=3)
+
+        if tipo in ("cpu", "ambos"):
+            uso_medio = sum(amostras_cpu) / len(amostras_cpu) if amostras_cpu else 0
+            uso_maximo = max(amostras_cpu) if amostras_cpu else 0
+            cpu_resultado = (
+                f"CPU: OK - teste concluído\n"
+                f"CPU: uso médio {uso_medio:.1f}% | uso máximo {uso_maximo:.1f}%"
+            )
+
+        if gpu_thread is not None:
+            gpu_thread.join()
+            gpu_resultado = resultado_gpu[0] if resultado_gpu else (
+                "GPU: POSSÍVEL FALHA - o teste não retornou um resultado"
+            )
+
+        secoes = []
+        if cpu_resultado:
+            secoes.append(cpu_resultado)
+        if gpu_resultado:
+            secoes.append(gpu_resultado)
+
+        texto = "=== RELATÓRIO SIMPLIFICADO ===\n"
+        texto += f"Duração configurada: {duracao // 60} minutos\n"
+        texto += "\n".join(secoes)
+
+        if "POSSÍVEL FALHA" in texto:
+            texto += "\n\nResultado geral: POSSÍVEL FALHA"
+        elif "INDETERMINADA" in texto:
+            texto += "\n\nResultado geral: INDETERMINADO"
+        else:
+            texto += "\n\nResultado geral: OK"
+
+        self.after(0, lambda: self.exibir_resultado_teste(texto))
+
+    def exibir_resultado_teste(self, texto):
+        self.caixa_resultado_teste.delete("1.0", "end")
+        self.caixa_resultado_teste.insert("end", texto)
+        self.lbl_status_teste.configure(text="Teste concluído.")
+        self.btn_teste_cpu.configure(state="normal")
+        self.btn_teste_gpu.configure(state="normal")
+        self.btn_teste_ambos.configure(state="normal")
+        self.selecao_duracao.configure(state="normal")
+
     def atualizar_tempo_real(self):
         # Atualiza CPU
         uso_cpu = psutil.cpu_percent(interval=None)
