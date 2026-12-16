@@ -13,7 +13,6 @@ import customtkinter as ctk
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
-
 def executar_carga_processador(evento_parada):
     while not evento_parada.is_set():
         for _ in range(100000):
@@ -320,11 +319,13 @@ class MeuAidaApp(ctk.CTk):
         inicio = time.monotonic()
         cpu_resultado = ""
         gpu_resultado = ""
+        componentes_testados = []
         processos = []
         evento_parada = multiprocessing.Event()
         resultado_gpu = []
 
         if tipo in ("cpu", "ambos"):
+            componentes_testados.append("CPU")
             quantidade = psutil.cpu_count(logical=True) or 1
             for _ in range(quantidade):
                 processo = multiprocessing.Process(
@@ -336,6 +337,7 @@ class MeuAidaApp(ctk.CTk):
 
         gpu_thread = None
         if tipo in ("gpu", "ambos"):
+            componentes_testados.append("GPU")
             gpu_thread = threading.Thread(
                 target=lambda: resultado_gpu.append(
                     self.executar_teste_gpu(duracao)
@@ -389,6 +391,7 @@ class MeuAidaApp(ctk.CTk):
 
         texto = "=== RELATÓRIO SIMPLIFICADO ===\n"
         texto += f"Duração configurada: {duracao // 60} minutos\n"
+        texto += f"Componentes testados: {' e '.join(componentes_testados)}\n"
         texto += "\n".join(secoes)
 
         if "POSSÍVEL FALHA" in texto:
