@@ -5,6 +5,7 @@ from datetime import datetime
 
 import psutil
 import wmi
+from relatorio_geral import gerar_consolidado
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
@@ -361,6 +362,248 @@ def gerar_pdf(caminho_pdf, caminho_historico, cabecalho="Laudo Técnico"):
     conteudo.append(Paragraph(
         "Observação: este laudo consolida os resultados disponíveis no sistema "
         "e não substitui ferramentas especializadas de bancada.",
+        estilos["Normal"],
+    ))
+
+    documento.build(conteudo)
+    return caminho_pdf
+
+
+def gerar_laudo_completo(caminho_pdf, caminho_historico,
+                         cabecalho="Laudo Técnico Completo"):
+    consolidado = gerar_consolidado(caminho_historico)
+    identificacao = consolidado["identificacao"]
+    registros = consolidado["registros"]
+    situacoes = consolidado["situacoes"]
+    contagem = consolidado["contagem"]
+    problemas = consolidado["problemas"]
+
+    estilos = getSampleStyleSheet()
+    estilos.add(ParagraphStyle(
+        name="TituloCompleto",
+        parent=estilos["Title"],
+        alignment=TA_CENTER,
+        fontName="Helvetica-Bold",
+        fontSize=18,
+        textColor=colors.HexColor("#1F4E78"),
+        spaceAfter=10,
+    ))
+    estilos.add(ParagraphStyle(
+        name="SecaoCompleta",
+        parent=estilos["Heading2"],
+        fontName="Helvetica-Bold",
+        fontSize=12,
+        textColor=colors.HexColor("#1F4E78"),
+        spaceBefore=8,
+        spaceAfter=5,
+    ))
+
+    pasta = os.path.dirname(os.path.abspath(caminho_pdf))
+    os.makedirs(pasta, exist_ok=True)
+
+    documento = SimpleDocTemplate(
+        caminho_pdf,
+        pagesize=A4,
+        rightMargin=15 * mm,
+        leftMargin=15 * mm,
+        topMargin=15 * mm,
+        bottomMargin=15 * mm,
+        title=cabecalho,
+    )
+    conteudo = [
+        Paragraph(cabecalho, estilos["TituloCompleto"]),
+        Paragraph(
+            f"Data do diagnóstico: {identificacao['data_hora']}",
+            estilos["Normal"],
+        ),
+        Spacer(1, 5 * mm),
+        Paragraph("Identificação do equipamento", estilos["SecaoCompleta"]),
+    ]
+
+    dados = [
+        ["Campo", "Identificação"],
+        ["Nome do computador", identificacao["nome_computador"]],
+        ["Fabricante", identificacao["fabricante"]],
+        ["Modelo", identificacao["modelo"]],
+        ["Processador", identificacao["processador"]],
+        ["Placa-mãe", identificacao["placa_mae"]],
+        ["Memória RAM", identificacao["memoria_ram"]],
+        ["Placa de vídeo", identificacao["placa_video"]],
+        ["Sistema operacional", identificacao["sistema_operacional"]],
+        ["Arquitetura", identificacao["arquitetura"]],
+    ]
+    tabela = Table(dados, colWidths=[45 * mm, 131 * mm])
+    tabela.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F4E78")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1),
+         [colors.white, colors.HexColor("#EAF2F8")]),
+    ]))
+    conteudo.append(tabela)
+
+    conteudo.append(Paragraph("Discos identificados", estilos["SecaoCompleta"]))
+    if identificacao["discos"]:
+        linhas_discos = []
+        for disco in identificacao["discos"]:
+            tamanho = disco.get("tamanho")
+            if isinstance(tamanho, (int, float)):
+                tamanho_texto = f"{float(tamanho) / (1024 ** 3):.2f} GB"
+            else:
+                tamanho_texto = str(tamanho or "não informado")
+            linhas_discos.append(
+                f"{disco['modelo']} - {tamanho_texto} "
+                f"- {disco['status']}"
+            )
+        for linha in linhas_discos:
+            conteudo.append(Paragraph(f"- {linha}", estilos["Normal"]))
+    else:
+        conteudo.append(Paragraph(
+            "- Nenhum disco identificado.",
+            estilos["Normal"],
+        ))
+
+    conteudo.append(PageBreak())
+    conteudo.append(Paragraph("Situação dos testes", estilos["SecaoCompleta"]))
+
+    nomes_modulos = {
+        "cpu": "CPU",
+        "gpu": "GPU",
+        "ram": "Memória RAM",
+        "armazenamento": "HD/SSD",
+        "smart": "SMART dos discos",
+        "bateria": "Bateria",
+        "windows": "Diagnóstico do Windows",
+        "rede": "Rede",
+    }
+    dados_situacao = [["Módulo", "Situação"]]
+    for tipo, nome in nomes_modulos.items():
+        dados_situacao.append([nome, situacoes.get(tipo, "NÃO EXECUTADO")])
+
+    tabela_situacao = Table(dados_situacao, colWidths=[70 * mm, 106 * mm])
+    tabela_situacao.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F4E78")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ]))
+    conteudo.append(tabela_situacao)
+
+    conteudo.append(Paragraph("Resumo geral", estilos["SecaoCompleta"]))
+    dados_resumo = [
+        ["Indicador", "Quantidade"],
+        ["Testes executados", str(contagem["executados"])],
+        ["Aprovados", str(contagem["aprovados"])],
+        ["Com alertas", str(contagem["alertas"])],
+        ["Reprovados", str(contagem["reprovados"])],
+        ["Não executados", str(contagem["nao_executados"])],
+        ["Resultado geral", consolidado["resultado_geral"]],
+    ]
+    tabela_resumo = Table(dados_resumo, colWidths=[70 * mm, 106 * mm])
+    tabela_resumo.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#5B9BD5")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ]))
+    conteudo.append(tabela_resumo)
+
+    conteudo.append(Paragraph("Principais problemas", estilos["SecaoCompleta"]))
+    if problemas:
+        for problema in problemas:
+            conteudo.append(Paragraph(f"- {problema}", estilos["Normal"]))
+    else:
+        conteudo.append(Paragraph(
+            "- Nenhum problema identificado nos registros disponíveis.",
+            estilos["Normal"],
+        ))
+
+    conteudo.append(PageBreak())
+    conteudo.append(Paragraph("Detalhes dos testes", estilos["SecaoCompleta"]))
+
+    if not registros:
+        conteudo.append(Paragraph(
+            "Nenhum teste executado foi encontrado no histórico.",
+            estilos["Normal"],
+        ))
+
+    for tipo, registro in registros.items():
+        nome = (
+            "CPU e GPU"
+            if tipo == "ambos"
+            else nomes_modulos.get(tipo, tipo.upper())
+        )
+        conteudo.append(Paragraph(f"<b>{nome}</b>", estilos["Heading3"]))
+
+        dados_resultado = [
+            ["Campo", "Valor"],
+            ["Situação", situacoes.get(tipo, "NÃO EXECUTADO")],
+            ["Resultado registrado",
+             str(registro.get("resultado", "não informado"))],
+            ["Data e hora",
+             str(registro.get("data_hora", "não informada"))],
+            ["Duração",
+             f"{registro.get('tempo_total_segundos', 'não informada')} s"],
+        ]
+
+        campos_especificos = (
+            ("pico_cpu_percentual", "Pico da CPU", "%"),
+            ("pico_gpu_percentual", "Pico da GPU", "%"),
+            ("temperatura_maxima_celsius", "Temperatura máxima", " °C"),
+            ("quantidade_testada_mb", "Quantidade testada", " MB"),
+            ("erros_encontrados", "Erros encontrados", ""),
+            ("gravacao_mb_por_segundo", "Gravação", " MB/s"),
+            ("leitura_mb_por_segundo", "Leitura", " MB/s"),
+            ("saude_percentual", "Saúde da bateria", "%"),
+            ("desgaste_percentual", "Desgaste da bateria", "%"),
+            ("capacidade_original_mwh", "Capacidade original", " mWh"),
+            ("capacidade_atual_mwh", "Capacidade atual", " mWh"),
+            ("tempo_medio_ms", "Latência média", " ms"),
+            ("tempo_menor_ms", "Latência mínima", " ms"),
+            ("tempo_maior_ms", "Latência máxima", " ms"),
+            ("jitter_ms", "Jitter", " ms"),
+            ("percentual_perda", "Perda de pacotes", "%"),
+        )
+        for chave, rotulo, unidade in campos_especificos:
+            if chave in registro:
+                valor = registro[chave]
+                texto_valor = (
+                    "não disponível"
+                    if valor is None
+                    else f"{valor}{unidade}"
+                )
+                dados_resultado.append([rotulo, texto_valor])
+
+        if registro.get("motivo"):
+            dados_resultado.append([
+                "Observação",
+                str(registro["motivo"]),
+            ])
+
+        tabela_resultado = Table(
+            dados_resultado,
+            colWidths=[45 * mm, 131 * mm],
+        )
+        tabela_resultado.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#5B9BD5")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ]))
+        conteudo.append(tabela_resultado)
+        conteudo.append(Spacer(1, 4 * mm))
+
+    conteudo.append(Spacer(1, 6 * mm))
+    conteudo.append(Paragraph(
+        "Observações técnicas: este laudo contém apenas dados reais registrados "
+        "pelos módulos executados. Testes não realizados não são apresentados "
+        "como aprovados. Este documento não substitui ferramentas especializadas "
+        "de bancada.",
         estilos["Normal"],
     ))
 

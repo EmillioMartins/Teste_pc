@@ -26,7 +26,7 @@ from diagnostico_windows import (
     executar_como_administrador,
 )
 from diagnostico_rede import executar_ping, DESTINO_PADRAO
-from relatorio_pdf import gerar_pdf
+from relatorio_pdf import gerar_pdf, gerar_laudo_completo
 from diagnostico_bateria import diagnosticar_bateria
 from tkinter import filedialog
 from relatorio_geral import (
@@ -1352,7 +1352,7 @@ class MeuAidaApp(ctk.CTk):
 
         self.btn_gerar_relatorio = ctk.CTkButton(
             frame_acoes,
-            text="Gerar Relatório Técnico em PDF",
+            text="Gerar Laudo Completo em PDF",
             command=self.iniciar_geracao_relatorio,
         )
         self.btn_gerar_relatorio.pack(side="left", expand=True, padx=5, pady=8)
@@ -1386,10 +1386,15 @@ class MeuAidaApp(ctk.CTk):
         nome_arquivo = (
             f"{datetime.now():%Y%m%d_%H%M%S}_{nome_seguro}.pdf"
         )
-        caminho_pdf = os.path.join(
-            self.pasta_relatorios,
-            nome_arquivo,
+        caminho_pdf = filedialog.asksaveasfilename(
+            defaultextension=".pdf",
+            filetypes=[("Documento PDF", "*.pdf")],
+            initialdir=self.pasta_relatorios,
+            initialfile=nome_arquivo,
+            title="Salvar laudo técnico completo",
         )
+        if not caminho_pdf:
+            return
 
         self.btn_gerar_relatorio.configure(state="disabled")
         self.campo_titulo_relatorio.configure(state="disabled")
@@ -1409,10 +1414,10 @@ class MeuAidaApp(ctk.CTk):
 
     def executar_geracao_relatorio(self, caminho_pdf, titulo):
         try:
-            gerar_pdf(
+            gerar_laudo_completo(
                 caminho_pdf,
                 self.arquivo_historico,
-                cabecalho=titulo,
+                cabecalho="Laudo Técnico Completo",
             )
             texto = (
                 "Relatório técnico gerado com sucesso.\n"
