@@ -4,6 +4,7 @@ import json
 import threading
 import multiprocessing
 import time
+import re
 import psutil
 import cpuinfo
 import wmi
@@ -20,6 +21,49 @@ def executar_carga_processador(evento_parada):
     while not evento_parada.is_set():
         for _ in range(100000):
             914359 * 195731
+
+
+def ler_temperatura_hardware():
+    temperaturas = []
+
+    try:
+        sensores = psutil.sensors_temperatures()
+        for nome_sensor, leituras in sensores.items():
+            for leitura in leituras:
+                if leitura.current is not None:
+                    temperaturas.append(f"{nome_sensor}: {leitura.current:.1f} °C")
+    except (AttributeError, NotImplementedError):
+        pass
+
+    try:
+        sistema = wmi.WMI(namespace="root/wmi")
+        for zona in sistema.MSAcpi_ThermalZoneTemperature():
+            if zona.CurrentTemperature:
+                celsius = (zona.CurrentTemperature / 10) - 273.15
+                temperaturas.append(f"Zona térmica: {celsius:.1f} °C")
+    except Exception:
+        pass
+
+    try:
+        resultado = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=temperature.gpu",
+                "--format=csv,noheader,nounits"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=3
+        )
+        if resultado.returncode == 0:
+            for indice, temperatura in enumerate(resultado.stdout.strip().splitlines()):
+                temperaturas.append(
+                    f"GPU {indice}: {float(temperatura.strip()):.1f} °C"
+                )
+    except (FileNotFoundError, subprocess.TimeoutExpired, ValueError):
+        pass
+
+    return temperaturas
 
 
 class MeuAidaApp(ctk.CTk):
@@ -245,6 +289,16 @@ class MeuAidaApp(ctk.CTk):
         )
         self.btn_teste_ambos.pack(side="left", expand=True, padx=5, pady=8)
 
+        self.btn_parar_teste = ctk.CTkButton(
+            frame_botoes,
+            text="Parar Teste",
+            command=self.parar_teste,
+            fg_color="#C0392B",
+            hover_color="#922B21",
+            state="disabled"
+        )
+        self.btn_parar_teste.pack(side="left", expand=True, padx=5, pady=8)
+
         self.lbl_status_teste = ctk.CTkLabel(
             self.tab_testes,
             text="Nenhum teste em execução.",
@@ -272,7 +326,11 @@ class MeuAidaApp(ctk.CTk):
         self.btn_teste_cpu.configure(state="disabled")
         self.btn_teste_gpu.configure(state="disabled")
         self.btn_teste_ambos.configure(state="disabled")
+        self.btn_parar_teste.configure(state="normal")
         self.selecao_duracao.configure(state="disabled")
+        self.evento_parada = multiprocessing.Event()
+        self.motivo_interrupcao = ""
+        self.temperaturas_maximas = []
         self.lbl_status_teste.configure(
             text=f"Executando teste de {nomes[tipo]} por {duracao // 60} minutos..."
         )
@@ -288,7 +346,15 @@ class MeuAidaApp(ctk.CTk):
             daemon=True
         ).start()
 
-    def executar_teste_gpu(self, duracao):
+    def parar_teste(self):
+        if hasattr(self, "evento_parada"):
+            self.evento_parada.set()
+            self.motivo_interrupcao = "Interrupção solicitada pelo usuário."
+            self.lbl_status_teste.configure(
+                text="Interrupção solicitada. Encerrando o teste..."
+            )
+
+    def executar_teste_gpu(self, duracao, evento_parada):
         try:
             import torch
         except ImportError:
@@ -303,10 +369,16 @@ class MeuAidaApp(ctk.CTk):
             inicio = time.monotonic()
             operacoes = 0
 
-            while time.monotonic() - inicio < duracao:
+            while (
+                time.monotonic() - inicio < duracao
+                and not evento_parada.is_set()
+            ):
                 matriz = torch.matmul(matriz, matriz)
                 torch.cuda.synchronize()
                 operacoes += 1
+
+            if evento_parada.is_set():
+                return "GPU: INTERRUPPIDO - teste encerrado antes da duração configurada."
 
             nome_gpu = torch.cuda.get_device_name(0)
             memoria = torch.cuda.max_memory_allocated(0) / (1024**2)
@@ -324,7 +396,7 @@ class MeuAidaApp(ctk.CTk):
         gpu_resultado = ""
         componentes_testados = []
         processos = []
-        evento_parada = multiprocessing.Event()
+        evento_parada = self.evento_parada
         resultado_gpu = []
 
         if tipo in ("cpu", "ambos"):
@@ -343,15 +415,36 @@ class MeuAidaApp(ctk.CTk):
             componentes_testados.append("GPU")
             gpu_thread = threading.Thread(
                 target=lambda: resultado_gpu.append(
-                    self.executar_teste_gpu(duracao)
+                    self.executar_teste_gpu(duracao, evento_parada)
                 ),
                 daemon=True
             )
             gpu_thread.start()
 
         amostras_cpu = []
-        while time.monotonic() - inicio < duracao:
+        leituras_temperatura = []
+        while (
+            time.monotonic() - inicio < duracao
+            and not evento_parada.is_set()
+        ):
             amostras_cpu.append(psutil.cpu_percent(interval=1))
+            temperaturas = ler_temperatura_hardware()
+            leituras_temperatura.extend(temperaturas)
+            temperaturas_numericas = []
+            for leitura in temperaturas:
+                valores = re.findall(r"[-+]?\d+(?:\.\d+)?", leitura)
+                if valores:
+                    temperaturas_numericas.append(float(valores[-1]))
+
+            if temperaturas_numericas:
+                temperatura_atual = max(temperaturas_numericas)
+                self.temperaturas_maximas.append(temperatura_atual)
+                if temperatura_atual >= 90:
+                    self.motivo_interrupcao = (
+                        f"Temperatura de segurança excedida: {temperatura_atual:.1f} °C "
+                        "(limite: 90 °C)."
+                    )
+                    evento_parada.set()
             tempo_restante = max(
                 0,
                 int(duracao - (time.monotonic() - inicio))
@@ -375,10 +468,16 @@ class MeuAidaApp(ctk.CTk):
         if tipo in ("cpu", "ambos"):
             uso_medio = sum(amostras_cpu) / len(amostras_cpu) if amostras_cpu else 0
             uso_maximo = max(amostras_cpu) if amostras_cpu else 0
-            cpu_resultado = (
-                f"CPU: OK - teste concluído\n"
-                f"CPU: uso médio {uso_medio:.1f}% | uso máximo {uso_maximo:.1f}%"
-            )
+            if evento_parada.is_set():
+                cpu_resultado = (
+                    "CPU: INTERRUPPIDO - teste encerrado antes da duração configurada\n"
+                    f"CPU: uso médio {uso_medio:.1f}% | uso máximo {uso_maximo:.1f}%"
+                )
+            else:
+                cpu_resultado = (
+                    f"CPU: OK - teste concluído\n"
+                    f"CPU: uso médio {uso_medio:.1f}% | uso máximo {uso_maximo:.1f}%"
+                )
 
         if gpu_thread is not None:
             gpu_thread.join()
@@ -397,8 +496,19 @@ class MeuAidaApp(ctk.CTk):
         texto += f"Componentes testados: {' e '.join(componentes_testados)}\n"
         texto += "\n".join(secoes)
 
+        if self.temperaturas_maximas:
+            temperatura_maxima = max(self.temperaturas_maximas)
+            texto += f"\nTemperatura máxima monitorada: {temperatura_maxima:.1f} °C"
+        else:
+            texto += "\nTemperaturas: não disponíveis; nenhum sensor acessível foi detectado."
+
+        if self.motivo_interrupcao:
+            texto += f"\nAviso: {self.motivo_interrupcao}"
+
         if "POSSÍVEL FALHA" in texto:
             resultado = "POSSÍVEL FALHA"
+        elif "INTERRUPPIDO" in texto:
+            resultado = "INTERRUPPIDO"
         elif "INDETERMINADA" in texto:
             resultado = "INDETERMINADO"
         else:
@@ -415,6 +525,7 @@ class MeuAidaApp(ctk.CTk):
         self.btn_teste_cpu.configure(state="normal")
         self.btn_teste_gpu.configure(state="normal")
         self.btn_teste_ambos.configure(state="normal")
+        self.btn_parar_teste.configure(state="disabled")
         self.selecao_duracao.configure(state="normal")
 
     def atualizar_tempo_real(self):
