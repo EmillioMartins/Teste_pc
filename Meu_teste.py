@@ -44,6 +44,7 @@ from portatil import (
     registrar_log,
     identificar_equipamento,
 )
+from compatibilidade_windows import gerar_diagnostico_compatibilidade
 
 # Configuração visual (Tema Escuro moderno)
 ctk.set_appearance_mode("dark")
@@ -189,6 +190,7 @@ class MeuAidaApp(ctk.CTk):
         self.tab_relatorio = self.abas.add("Relatório Técnico")
         self.tab_bateria = self.abas.add("Bateria")
         self.tab_relatorio_geral = self.abas.add("Relatório Geral")
+        self.tab_compatibilidade = self.abas.add("Compatibilidade")
 
         # Monta o conteúdo de cada aba
         self.montar_aba_geral()
@@ -202,6 +204,7 @@ class MeuAidaApp(ctk.CTk):
         self.montar_aba_relatorio()
         self.montar_aba_bateria()
         self.montar_aba_relatorio_geral()
+        self.montar_aba_compatibilidade()
 
         # Inicia a atualização automática da CPU e RAM
         self.atualizar_tempo_real()
@@ -1349,6 +1352,113 @@ class MeuAidaApp(ctk.CTk):
 
         self.caixa_resultado_relatorio_geral.delete("1.0", "end")
         self.caixa_resultado_relatorio_geral.insert("end", texto)
+
+    def montar_aba_compatibilidade(self):
+        frame_acoes = ctk.CTkFrame(self.tab_compatibilidade)
+        frame_acoes.pack(fill="x", padx=15, pady=(12, 8))
+
+        self.btn_atualizar_compatibilidade = ctk.CTkButton(
+            frame_acoes,
+            text="Atualizar Compatibilidade",
+            command=self.atualizar_compatibilidade,
+        )
+        self.btn_atualizar_compatibilidade.pack(
+            side="left",
+            expand=True,
+            padx=5,
+            pady=8,
+        )
+
+        self.lbl_status_compatibilidade = ctk.CTkLabel(
+            self.tab_compatibilidade,
+            text="Aguardando análise de compatibilidade.",
+            font=ctk.CTkFont(weight="bold"),
+        )
+        self.lbl_status_compatibilidade.pack(
+            anchor="w",
+            padx=20,
+            pady=(8, 4),
+        )
+
+        self.caixa_resultado_compatibilidade = ctk.CTkTextbox(
+            self.tab_compatibilidade,
+            width=700,
+            height=330,
+            font=ctk.CTkFont(family="Consolas", size=13),
+        )
+        self.caixa_resultado_compatibilidade.pack(
+            padx=15,
+            pady=(5, 10),
+        )
+        self.atualizar_compatibilidade()
+
+    def atualizar_compatibilidade(self):
+        diagnostico = gerar_diagnostico_compatibilidade()
+        windows = diagnostico["windows"]
+        ferramentas = diagnostico["ferramentas"]
+
+        texto = "=== COMPATIBILIDADE E PERMISSÕES ===\n"
+        texto += f"Sistema: {windows['nome']}\n"
+        texto += f"Versão: {windows['versao']} | Build: {windows['build']}\n"
+        texto += f"Compatibilidade: {windows['motivo']}\n"
+        texto += (
+            "Sessão atual: "
+            + ("administrador" if diagnostico["administrador"] else "usuário comum")
+            + "\n\n"
+        )
+
+        texto += "=== FERRAMENTAS ===\n"
+        nomes = {
+            "sfc": "SFC",
+            "ping": "Ping",
+            "smartctl": "SMARTCTL",
+            "powercfg": "PowerCfg",
+            "nvidia-smi": "NVIDIA-SMI",
+            "rocm-smi": "ROCM-SMI",
+        }
+        for chave, nome in nomes.items():
+            estado = "disponível" if ferramentas[chave] else "não disponível"
+            texto += f"{nome}: {estado}\n"
+
+        if diagnostico["faltantes"]:
+            texto += "\nRecursos ausentes:\n"
+            texto += "\n".join(
+                f"- {nome}"
+                for nome in diagnostico["faltantes"]
+            )
+        else:
+            texto += "\nNenhuma ferramenta obrigatória ausente detectada.\n"
+
+        texto += "\n=== PRIVALEGIOS POR MÓDULO ===\n"
+        for modulo in diagnostico["modulos"]:
+            texto += (
+                f"\n{modulo['nome']}:\n"
+                f"  Privilégio: {modulo['privilegios']}\n"
+                f"  Restrição: {modulo['restricao']}\n"
+            )
+
+        texto += (
+            "\nOs módulos sem privilégio elevado continuam disponíveis "
+            "mesmo quando outro diagnóstico exigir administrador."
+        )
+
+        self.caixa_resultado_compatibilidade.delete("1.0", "end")
+        self.caixa_resultado_compatibilidade.insert("end", texto)
+        self.lbl_status_compatibilidade.configure(
+            text=(
+                "Compatibilidade analisada"
+                if windows["compativel"]
+                else "Compatibilidade limitada"
+            )
+        )
+        registrar_log(
+            (
+                f"Compatibilidade: {windows['nome']} build {windows['build']}; "
+                f"administrador={diagnostico['administrador']}; "
+                f"faltantes={','.join(diagnostico['faltantes'])}"
+            ),
+            "compatibilidade",
+        )
 
     def montar_aba_relatorio(self):
         pasta_relatorios = str(self.pasta_relatorios_portatil)
