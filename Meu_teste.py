@@ -2,6 +2,8 @@ import platform
 import subprocess
 import json
 import threading
+import multiprocessing
+import time
 import psutil
 import cpuinfo
 import wmi
@@ -10,6 +12,13 @@ import customtkinter as ctk
 # Configuração visual (Tema Escuro moderno)
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
+
+
+def executar_carga_processador(evento_parada):
+    while not evento_parada.is_set():
+        for _ in range(100000):
+            914359 * 195731
+
 
 class MeuAidaApp(ctk.CTk):
     def __init__(self):
@@ -34,11 +43,13 @@ class MeuAidaApp(ctk.CTk):
         self.tab_geral = self.abas.add("Resumo e Tempo Real")
         self.tab_discos = self.abas.add("Saúde dos Discos (S.M.A.R.T.)")
         self.tab_placa = self.abas.add("Placa-Mãe e Sistema")
+        self.tab_testes = self.abas.add("Testes de Estresse")
 
         # Monta o conteúdo de cada aba
         self.montar_aba_geral()
         self.montar_aba_discos()
         self.montar_aba_placa()
+        self.montar_aba_testes()
 
         # Inicia a atualização automática da CPU e RAM
         self.atualizar_tempo_real()
@@ -155,6 +166,26 @@ class MeuAidaApp(ctk.CTk):
                 info += f"Modelo: {board.Product}\n"
             for bios in c.Win32_BIOS():
                 info += f"Versão da BIOS: {bios.SMBIOSBIOSVersion}\n\n"
+
+            info += "=== PLACA DE VÍDEO ===\n"
+            for placa_video in c.Win32_VideoController():
+                nome = placa_video.Name or "Desconhecido"
+                fabricante = placa_video.AdapterCompatibility or "Desconhecido"
+                status = placa_video.Status or "Desconhecido"
+                versao_driver = placa_video.DriverVersion or "Desconhecida"
+                resolucao = placa_video.VideoModeDescription or "Desconhecida"
+                memoria = placa_video.AdapterRAM
+
+                info += f"Modelo: {nome}\n"
+                info += f"Fabricante: {fabricante}\n"
+                info += f"Status: {status}\n"
+                info += f"Versão do driver: {versao_driver}\n"
+                info += f"Resolução atual: {resolucao}\n"
+                if memoria:
+                    info += f"Memória de vídeo: {memoria / (1024**2):.0f} MB\n"
+                else:
+                    info += "Memória de vídeo: Não informada pelo sistema\n"
+                info += "\n"
 
             info += "=== PARTIÇÕES E ESPAÇO EM DISCO ===\n"
             for part in psutil.disk_partitions():
