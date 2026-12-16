@@ -25,6 +25,7 @@ from diagnostico_windows import (
     executar_verificacao_sfc,
     executar_como_administrador,
 )
+from diagnostico_rede import executar_ping, DESTINO_PADRAO
 
 # Configuração visual (Tema Escuro moderno)
 ctk.set_appearance_mode("dark")
@@ -138,6 +139,7 @@ class MeuAidaApp(ctk.CTk):
         self.tab_memoria = self.abas.add("Memória RAM")
         self.tab_armazenamento = self.abas.add("Armazenamento")
         self.tab_windows = self.abas.add("Windows")
+        self.tab_rede = self.abas.add("Rede")
 
         # Monta o conteúdo de cada aba
         self.montar_aba_geral()
@@ -147,6 +149,7 @@ class MeuAidaApp(ctk.CTk):
         self.montar_aba_memoria()
         self.montar_aba_armazenamento()
         self.montar_aba_windows()
+        self.montar_aba_rede()
 
         # Inicia a atualização automática da CPU e RAM
         self.atualizar_tempo_real()
@@ -937,6 +940,171 @@ class MeuAidaApp(ctk.CTk):
         )
         self.btn_verificar_windows.configure(state="normal")
 
+    def montar_aba_rede(self):
+        frame_destino = ctk.CTkFrame(self.tab_rede)
+        frame_destino.pack(fill="x", padx=15, pady=(12, 8))
+
+        ctk.CTkLabel(
+            frame_destino,
+            text="Destino:",
+            font=ctk.CTkFont(weight="bold")
+        ).pack(side="left", padx=(10, 8), pady=10)
+
+        self.campo_destino_rede = ctk.CTkEntry(
+            frame_destino,
+            width=220,
+            placeholder_text="IP ou servidor"
+        )
+        self.campo_destino_rede.insert(0, DESTINO_PADRAO)
+        self.campo_destino_rede.pack(side="left", padx=5)
+
+        ctk.CTkLabel(
+            frame_destino,
+            text="Pacotes:",
+            font=ctk.CTkFont(weight="bold")
+        ).pack(side="left", padx=(12, 8))
+
+        self.selecao_pacotes_rede = ctk.CTkSegmentedButton(
+            frame_destino,
+            values=["10", "20", "50"]
+        )
+        self.selecao_pacotes_rede.set("10")
+        self.selecao_pacotes_rede.pack(side="left", padx=5)
+
+        frame_controles = ctk.CTkFrame(self.tab_rede)
+        frame_controles.pack(fill="x", padx=15, pady=8)
+
+        self.btn_teste_rede = ctk.CTkButton(
+            frame_controles,
+            text="Iniciar Teste de Rede",
+            command=self.iniciar_teste_rede
+        )
+        self.btn_teste_rede.pack(side="left", expand=True, padx=5, pady=8)
+
+        self.btn_parar_rede = ctk.CTkButton(
+            frame_controles,
+            text="Parar Teste",
+            command=self.parar_teste_rede,
+            fg_color="#C0392B",
+            hover_color="#922B21",
+            state="disabled"
+        )
+        self.btn_parar_rede.pack(side="left", expand=True, padx=5, pady=8)
+
+        self.lbl_status_rede = ctk.CTkLabel(
+            self.tab_rede,
+            text="Aguardando início do teste de rede.",
+            font=ctk.CTkFont(weight="bold")
+        )
+        self.lbl_status_rede.pack(anchor="w", padx=20, pady=(8, 4))
+
+        self.caixa_resultado_rede = ctk.CTkTextbox(
+            self.tab_rede,
+            width=700,
+            height=330,
+            font=ctk.CTkFont(family="Consolas", size=13)
+        )
+        self.caixa_resultado_rede.pack(padx=15, pady=(5, 10))
+
+    def iniciar_teste_rede(self):
+        destino = self.campo_destino_rede.get().strip()
+        if not destino:
+            self.lbl_status_rede.configure(
+                text="Informe um endereço ou servidor válido."
+            )
+            return
+
+        quantidade_pacotes = int(self.selecao_pacotes_rede.get())
+        self.evento_parada_rede = threading.Event()
+        self.btn_teste_rede.configure(state="disabled")
+        self.btn_parar_rede.configure(state="normal")
+        self.campo_destino_rede.configure(state="disabled")
+        self.selecao_pacotes_rede.configure(state="disabled")
+        self.caixa_resultado_rede.delete("1.0", "end")
+        self.lbl_status_rede.configure(
+            text=f"Testando conexão com {destino}..."
+        )
+
+        threading.Thread(
+            target=self.executar_teste_rede,
+            args=(destino, quantidade_pacotes),
+            daemon=True
+        ).start()
+
+    def parar_teste_rede(self):
+        if hasattr(self, "evento_parada_rede"):
+            self.evento_parada_rede.set()
+            self.lbl_status_rede.configure(
+                text="Interrupção solicitada. Encerrando o teste de rede..."
+            )
+
+    def executar_teste_rede(self, destino, quantidade_pacotes):
+        resultado = executar_ping(
+            destino,
+            quantidade_pacotes=quantidade_pacotes,
+            timeout_segundos=5,
+            evento_parada=self.evento_parada_rede,
+        )
+        dados_historico = {
+            "data_hora": datetime.now().isoformat(timespec="seconds"),
+            "tipo": "rede",
+            "tempo_total_segundos": resultado["duracao_segundos"],
+            "destino": resultado["destino"],
+            "quantidade_enviada": resultado["quantidade_enviada"],
+            "quantidade_recebida": resultado["quantidade_recebida"],
+            "percentual_perda": resultado["percentual_perda"],
+            "tempo_medio_ms": resultado["tempo_medio_ms"],
+            "tempo_menor_ms": resultado["tempo_menor_ms"],
+            "tempo_maior_ms": resultado["tempo_maior_ms"],
+            "jitter_ms": resultado["jitter_ms"],
+            "finalizacao": resultado["finalizacao"],
+            "resultado": resultado["estado"],
+            "motivo": (
+                "ICMP pode estar bloqueado pelo servidor ou pela rede."
+                if resultado["destino_bloqueia_icmp"]
+                else None
+            ),
+        }
+        self.salvar_historico(dados_historico)
+        self.after(0, lambda: self.exibir_resultado_rede(resultado))
+
+    def exibir_resultado_rede(self, resultado):
+        texto = "=== TESTE DE CONECTIVIDADE DE REDE ===\n"
+        texto += f"Destino: {resultado['destino']}\n"
+        texto += f"Pacotes enviados: {resultado['quantidade_enviada']}\n"
+        texto += f"Pacotes recebidos: {resultado['quantidade_recebida']}\n"
+        texto += f"Perda de pacotes: {resultado['percentual_perda']:.1f}%\n"
+
+        if resultado["tempo_medio_ms"] is not None:
+            texto += f"Tempo médio: {resultado['tempo_medio_ms']:.2f} ms\n"
+            texto += f"Tempo mínimo: {resultado['tempo_menor_ms']:.2f} ms\n"
+            texto += f"Tempo máximo: {resultado['tempo_maior_ms']:.2f} ms\n"
+            texto += f"Variação de latência (jitter): {resultado['jitter_ms']:.2f} ms\n"
+        else:
+            texto += "Tempo médio, mínimo e máximo: não disponíveis\n"
+            texto += "Jitter: não disponível\n"
+
+        texto += f"Duração: {resultado['duracao_segundos']:.2f} segundos\n"
+        texto += f"Finalização: {resultado['finalizacao']}\n"
+        texto += f"Estado: {resultado['estado']}\n"
+
+        if resultado["destino_bloqueia_icmp"]:
+            texto += "\nAviso: o servidor pode bloquear respostas ICMP. "
+            texto += "A ausência de respostas não prova indisponibilidade completa.\n"
+
+        texto += "\n=== SAÍDA DO PING ===\n"
+        texto += resultado["saida"].strip() or "Nenhuma saída capturada."
+
+        self.caixa_resultado_rede.delete("1.0", "end")
+        self.caixa_resultado_rede.insert("end", texto)
+        self.lbl_status_rede.configure(
+            text=f"Teste de rede concluído: {resultado['estado']}"
+        )
+        self.btn_teste_rede.configure(state="normal")
+        self.btn_parar_rede.configure(state="disabled")
+        self.campo_destino_rede.configure(state="normal")
+        self.selecao_pacotes_rede.configure(state="normal")
+
     def executar_teste_gpu(self, duracao, evento_parada):
         resultado = executar_carga_gpu(duracao, evento_parada)
         compatibilidade = ", ".join(resultado["compatibilidade"])
@@ -1274,6 +1442,29 @@ class MeuAidaApp(ctk.CTk):
                             f"\nResultado: {item.get('resultado', 'desconhecido')}"
                             f"\nPrivilégios: {privilegios}"
                             f"\nDescrição: {item.get('motivo', 'sem detalhes')}"
+                            f"\nDuração real: "
+                            f"{item.get('tempo_total_segundos', 0):.2f} s"
+                        )
+                        continue
+
+                    if item.get("tipo") == "rede":
+                        tempo_medio = item.get("tempo_medio_ms")
+                        tempo_medio_texto = (
+                            f"{tempo_medio:.2f} ms"
+                            if tempo_medio is not None
+                            else "não disponível"
+                        )
+                        linhas.append(
+                            f"\n{item.get('data_hora', 'Data desconhecida')}"
+                            " - REDE"
+                            f"\nResultado: {item.get('resultado', 'desconhecido')}"
+                            f"\nDestino: {item.get('destino', 'desconhecido')}"
+                            f"\nPerda: {item.get('percentual_perda', 100):.1f}%"
+                            f"\nTempo médio: {tempo_medio_texto}"
+                            f"\nJitter: "
+                            f"{item.get('jitter_ms', 0):.2f} ms"
+                            if item.get("jitter_ms") is not None
+                            else "\nJitter: não disponível"
                             f"\nDuração real: "
                             f"{item.get('tempo_total_segundos', 0):.2f} s"
                         )
