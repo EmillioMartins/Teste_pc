@@ -45,10 +45,15 @@ from portatil import (
     identificar_equipamento,
 )
 from compatibilidade_windows import gerar_diagnostico_compatibilidade
+from interface_visual import (
+    CORES,
+    configurar_tema,
+    criar_botao_menu,
+    criar_cartao,
+)
 
 # Configuração visual (Tema Escuro moderno)
-ctk.set_appearance_mode("dark")
-ctk.set_default_color_theme("blue")
+configurar_tema()
 
 DURACOES_TESTE = (5, 10, 20)
 
@@ -132,9 +137,10 @@ class MeuAidaApp(ctk.CTk):
         super().__init__()
 
         # Configurações da janela principal
-        self.title("Meu Monitor de Hardware (Estilo AIDA64)")
-        self.geometry("780x540")
-        self.resizable(False, False)
+        self.title("Diagnóstico Técnico de Hardware")
+        self.geometry("1180x720")
+        self.minsize(980, 620)
+        self.configure(fg_color=CORES["fundo"])
         self.configuracoes_portateis = carregar_configuracoes()
         self.identificador_equipamento = identificar_equipamento()
         self.arquivo_historico = caminho_historico_seguro()
@@ -149,39 +155,90 @@ class MeuAidaApp(ctk.CTk):
         self.cadeado_historico = threading.RLock()
         self.protocol("WM_DELETE_WINDOW", self.encerrar_aplicacao)
 
-        # Título superior
-        self.lbl_titulo = ctk.CTkLabel(
-            self, text="DIAGNÓSTICO E SAÚDE DO SISTEMA",
-            font=ctk.CTkFont(size=20, weight="bold")
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
+
+        self.menu_lateral = ctk.CTkFrame(
+            self,
+            width=220,
+            fg_color=CORES["painel"],
+            corner_radius=0,
         )
-        self.lbl_titulo.pack(pady=(15, 10))
+        self.menu_lateral.grid(row=0, column=0, sticky="nsew")
+        self.menu_lateral.grid_propagate(False)
+
+        ctk.CTkLabel(
+            self.menu_lateral,
+            text="DIAGNÓSTICO",
+            text_color=CORES["laranja"],
+            font=ctk.CTkFont(size=17, weight="bold"),
+        ).pack(padx=20, pady=(24, 5), anchor="w")
+        ctk.CTkLabel(
+            self.menu_lateral,
+            text="Técnico",
+            text_color=CORES["texto_secundario"],
+            font=ctk.CTkFont(size=12),
+        ).pack(padx=20, pady=(0, 18), anchor="w")
+
+        self.area_principal = ctk.CTkFrame(
+            self,
+            fg_color=CORES["fundo"],
+            corner_radius=0,
+        )
+        self.area_principal.grid(row=0, column=1, sticky="nsew")
+        self.area_principal.grid_rowconfigure(1, weight=1)
+        self.area_principal.grid_columnconfigure(0, weight=1)
+
+        self.cabecalho = ctk.CTkFrame(
+            self.area_principal,
+            height=76,
+            fg_color=CORES["painel"],
+            corner_radius=0,
+        )
+        self.cabecalho.grid(row=0, column=0, sticky="ew")
+        self.cabecalho.grid_columnconfigure(0, weight=1)
+
+        self.lbl_titulo = ctk.CTkLabel(
+            self.cabecalho,
+            text="Visão Geral",
+            text_color=CORES["texto"],
+            font=ctk.CTkFont(size=20, weight="bold"),
+        )
+        self.lbl_titulo.grid(row=0, column=0, padx=24, pady=(14, 0), sticky="w")
 
         self.lbl_status_sistema = ctk.CTkLabel(
-            self,
+            self.cabecalho,
             text="Sistema integrado - aguardando diagnóstico",
-            text_color="#3B8ED0",
-            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color=CORES["texto_secundario"],
+            font=ctk.CTkFont(size=11),
         )
-        self.lbl_status_sistema.pack(pady=(0, 5))
+        self.lbl_status_sistema.grid(row=1, column=0, padx=24, pady=(2, 12), sticky="w")
 
-        self.lbl_status_portatil = ctk.CTkLabel(
-            self,
-            text=(
-                f"Equipamento: {self.identificador_equipamento} | "
-                f"Histórico portátil: {self.arquivo_historico}"
-            ),
-            text_color="#95A5A6",
-            font=ctk.CTkFont(size=10),
+        self.area_conteudo = ctk.CTkFrame(
+            self.area_principal,
+            fg_color=CORES["fundo"],
+            corner_radius=0,
         )
-        self.lbl_status_portatil.pack(pady=(0, 3))
+        self.area_conteudo.grid(row=1, column=0, sticky="nsew", padx=16, pady=16)
 
-        # Sistema de Abas (estilo menu lateral/superior do AIDA64)
-        self.abas = ctk.CTkTabview(self, width=740, height=450)
-        self.abas.pack(padx=20, pady=10)
+        self.visao_geral = ctk.CTkScrollableFrame(
+            self.area_conteudo,
+            fg_color=CORES["fundo"],
+            corner_radius=0,
+        )
 
-        self.tab_geral = self.abas.add("Monitoramento em Tempo Real")
+        # Área dos módulos existentes
+        self.abas = ctk.CTkTabview(
+            self.area_conteudo,
+            fg_color=CORES["painel"],
+            segmented_button_fg_color=CORES["painel_2"],
+            segmented_button_selected_color=CORES["laranja"],
+            segmented_button_selected_hover_color=CORES["laranja_hover"],
+        )
+
+        self.tab_geral = self.abas.add("Monitoramento")
         self.tab_discos = self.abas.add("Saúde dos Discos")
-        self.tab_placa = self.abas.add("Resumo do Equipamento")
+        self.tab_placa = self.abas.add("Resumo")
         self.tab_testes = self.abas.add("CPU e GPU")
         self.tab_memoria = self.abas.add("Memória RAM")
         self.tab_armazenamento = self.abas.add("Armazenamento")
@@ -205,9 +262,247 @@ class MeuAidaApp(ctk.CTk):
         self.montar_aba_bateria()
         self.montar_aba_relatorio_geral()
         self.montar_aba_compatibilidade()
+        self.montar_menu_lateral()
+        self.montar_visao_geral()
+        self.navegar_para("Visão Geral")
 
         # Inicia a atualização automática da CPU e RAM
         self.atualizar_tempo_real()
+
+    def montar_menu_lateral(self):
+        itens = (
+            ("Visão Geral", "visao"),
+            ("Monitoramento", "monitoramento"),
+            ("Processador (CPU)", "cpu"),
+            ("Placa de Vídeo (GPU)", "gpu"),
+            ("Memória RAM", "ram"),
+            ("Discos e SSD", "discos"),
+            ("Saúde da Bateria", "bateria"),
+            ("Sistema Windows", "windows"),
+            ("Diagnóstico de Rede", "rede"),
+            ("Relatório Geral", "relatorio"),
+            ("Configurações", "config"),
+        )
+        self.botoes_menu = {}
+        for texto, chave in itens:
+            botao = criar_botao_menu(
+                self.menu_lateral,
+                texto,
+                lambda c=texto: self.navegar_para(c),
+            )
+            botao.pack(fill="x", padx=10, pady=2)
+            self.botoes_menu[chave] = botao
+
+        self.botoes_menu["visao"].configure(
+            fg_color=CORES["laranja"],
+            text_color=CORES["texto"],
+        )
+
+    def navegar_para(self, destino):
+        for chave, botao in self.botoes_menu.items():
+            botao.configure(
+                fg_color="transparent",
+                text_color=CORES["texto_secundario"],
+            )
+
+        mapa_titulo = {
+            "Visão Geral": "Visão Geral",
+            "Monitoramento": "Monitoramento",
+            "Processador (CPU)": "Processador",
+            "Placa de Vídeo (GPU)": "Placa de Vídeo",
+            "Memória RAM": "Memória RAM",
+            "Discos e SSD": "Discos e SSD",
+            "Saúde da Bateria": "Saúde da Bateria",
+            "Sistema Windows": "Sistema Windows",
+            "Diagnóstico de Rede": "Diagnóstico de Rede",
+            "Relatório Geral": "Relatório Geral",
+            "Configurações": "Configurações",
+        }
+        mapa_aba = {
+            "Visão Geral": None,
+            "Monitoramento": "Monitoramento",
+            "Processador (CPU)": "CPU e GPU",
+            "Placa de Vídeo (GPU)": "CPU e GPU",
+            "Memória RAM": "Memória RAM",
+            "Discos e SSD": "Saúde dos Discos",
+            "Saúde da Bateria": "Bateria",
+            "Sistema Windows": "Windows",
+            "Diagnóstico de Rede": "Rede",
+            "Relatório Geral": "Relatório Geral",
+            "Configurações": "Compatibilidade",
+        }
+
+        self.lbl_titulo.configure(text=mapa_titulo[destino])
+        chave_destino = next(
+            (
+                chave
+                for chave, texto in (
+                    ("visao", "Visão Geral"),
+                    ("monitoramento", "Monitoramento"),
+                    ("cpu", "Processador (CPU)"),
+                    ("gpu", "Placa de Vídeo (GPU)"),
+                    ("ram", "Memória RAM"),
+                    ("discos", "Discos e SSD"),
+                    ("bateria", "Saúde da Bateria"),
+                    ("windows", "Sistema Windows"),
+                    ("rede", "Diagnóstico de Rede"),
+                    ("relatorio", "Relatório Geral"),
+                    ("config", "Configurações"),
+                )
+                if texto == destino
+            ),
+            None,
+        )
+        if chave_destino and chave_destino in self.botoes_menu:
+            self.botoes_menu[chave_destino].configure(
+                fg_color=CORES["laranja"],
+                text_color=CORES["texto"],
+            )
+
+        aba = mapa_aba[destino]
+        if destino == "Visão Geral":
+            self.abas.pack_forget()
+            self.visao_geral.pack(fill="both", expand=True)
+            self.atualizar_visao_geral()
+        else:
+            self.visao_geral.pack_forget()
+            self.abas.pack(fill="both", expand=True)
+            self.abas.set(aba)
+
+    def montar_visao_geral(self):
+        self.visao_geral.grid_columnconfigure((0, 1, 2), weight=1)
+
+        ctk.CTkLabel(
+            self.visao_geral,
+            text="Resumo do equipamento",
+            text_color=CORES["texto"],
+            font=ctk.CTkFont(size=16, weight="bold"),
+        ).grid(row=0, column=0, columnspan=3, sticky="w", padx=8, pady=(4, 10))
+
+        self.cartoes_visao = {}
+        for indice, nome in enumerate(("CPU", "RAM", "GPU", "PLACAMAE", "DISCOS", "BATERIA")):
+            linha = indice // 3
+            coluna = indice % 3
+            cartao = criar_cartao(self.visao_geral, altura=150)
+            cartao.grid(row=linha + 1, column=coluna, padx=7, pady=7, sticky="nsew")
+            self.cartoes_visao[nome] = cartao
+
+            ctk.CTkLabel(
+                cartao,
+                text=nome.replace("PLACAMAE", "PLACA-MÃE").replace("DISCOS", "DISCOS"),
+                text_color=CORES["texto_secundario"],
+                font=ctk.CTkFont(size=11, weight="bold"),
+            ).pack(anchor="w", padx=14, pady=(12, 4))
+            valor = ctk.CTkLabel(
+                cartao,
+                text="Identificando...",
+                text_color=CORES["texto"],
+                font=ctk.CTkFont(size=14, weight="bold"),
+                wraplength=260,
+                justify="left",
+            )
+            valor.pack(anchor="w", padx=14, pady=(3, 4), fill="x")
+            status = ctk.CTkLabel(
+                cartao,
+                text="PENDENTE",
+                text_color=CORES["texto_secundario"],
+                font=ctk.CTkFont(size=11, weight="bold"),
+            )
+            status.pack(anchor="w", padx=14, pady=(5, 0))
+            cartao.valor = valor
+            cartao.status = status
+
+        frame_acoes = ctk.CTkFrame(
+            self.visao_geral,
+            fg_color=CORES["painel"],
+            border_width=1,
+            border_color=CORES["borda"],
+            corner_radius=12,
+        )
+        frame_acoes.grid(row=3, column=0, columnspan=3, sticky="ew", padx=7, pady=(12, 8))
+
+        ctk.CTkLabel(
+            frame_acoes,
+            text="Resumo dos diagnósticos",
+            text_color=CORES["texto"],
+            font=ctk.CTkFont(size=14, weight="bold"),
+        ).pack(anchor="w", padx=16, pady=(12, 6))
+
+        frame_resumo = ctk.CTkFrame(frame_acoes, fg_color="transparent")
+        frame_resumo.pack(fill="x", padx=12, pady=(4, 12))
+        self.resumos_visao = {}
+        for indice, (nome, cor) in enumerate((
+            ("Aprovados", CORES["verde"]),
+            ("Alertas", CORES["amarelo"]),
+            ("Reprovados", CORES["vermelho"]),
+            ("Pendentes", CORES["texto_secundario"]),
+        )):
+            frame = ctk.CTkFrame(frame_resumo, fg_color=CORES["painel_2"], corner_radius=8)
+            frame.pack(side="left", expand=True, fill="x", padx=5)
+            ctk.CTkLabel(frame, text=nome, text_color=CORES["texto_secundario"], font=ctk.CTkFont(size=11)).pack(pady=(8, 2))
+            valor = ctk.CTkLabel(frame, text="0", text_color=cor, font=ctk.CTkFont(size=20, weight="bold"))
+            valor.pack(pady=(2, 8))
+            self.resumos_visao[nome] = valor
+
+        ctk.CTkButton(
+            frame_acoes,
+            text="Iniciar Diagnóstico Completo",
+            height=44,
+            fg_color=CORES["laranja"],
+            hover_color=CORES["laranja_hover"],
+            text_color=CORES["texto"],
+            font=ctk.CTkFont(size=14, weight="bold"),
+            command=lambda: self.navegar_para("Processador (CPU)"),
+        ).pack(padx=16, pady=(0, 16), fill="x")
+
+    def atualizar_visao_geral(self):
+        info_cpu = cpuinfo.get_cpu_info()
+        ram = psutil.virtual_memory()
+
+        placa_mae = "Não identificada"
+        gpu_texto = "Não identificada"
+        bateria_texto = "Não identificada"
+        discos_texto = "Não identificado"
+        try:
+            sistema = wmi.WMI()
+            placas = list(sistema.Win32_BaseBoard())
+            if placas:
+                placa_mae = f"{placas[0].Manufacturer} {placas[0].Product}"
+            gpus = list(sistema.Win32_VideoController())
+            if gpus:
+                gpu_texto = gpus[0].Name or "Não identificada"
+            discos = list(sistema.Win32_DiskDrive())
+            if discos:
+                discos_texto = f"{len(discos)} unidade(s) física(s)"
+            baterias = list(sistema.Win32_Battery())
+            if baterias:
+                bateria_texto = "Bateria presente"
+        except Exception:
+            pass
+
+        valores = {
+            "CPU": info_cpu.get("brand_raw", "Não identificado"),
+            "RAM": f"{ram.total / (1024**3):.2f} GB",
+            "GPU": gpu_texto,
+            "PLACAMAE": placa_mae,
+            "DISCOS": discos_texto,
+            "BATERIA": bateria_texto,
+        }
+        for nome, valor in valores.items():
+            cartao = self.cartoes_visao[nome]
+            cartao.valor.configure(text=valor)
+            cartao.status.configure(text="IDENTIFICADO")
+            cartao.status.configure(text_color=CORES["verde"])
+
+        try:
+            consolidado = gerar_consolidado(str(self.arquivo_historico))
+            contagem = consolidado["contagem"]
+            self.resumos_visao["Aprovados"].configure(text=str(contagem["aprovados"]))
+            self.resumos_visao["Alertas"].configure(text=str(contagem["alertas"]))
+            self.resumos_visao["Reprovados"].configure(text=str(contagem["reprovados"]))
+            self.resumos_visao["Pendentes"].configure(text=str(contagem["nao_executados"]))
+        except Exception as erro:
+            registrar_log(f"Falha ao atualizar Visão Geral: {erro}", "interface")
 
     def montar_aba_geral(self):
         # Informações fixas da CPU
