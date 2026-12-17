@@ -163,3 +163,24 @@ def criar_painel_teste(pai, titulo, descricao):
     painel.barra = barra
     painel.status = status
     return painel
+
+
+def criar_painel_resultado(pai, titulo, valor="Não informado", cor=None):
+    painel = criar_cartao(pai, altura=120)
+    ctk.CTkLabel(
+        painel,
+        text=titulo,
+        text_color=CORES["texto_secundario"],
+        font=ctk.CTkFont(size=11, weight="bold"),
+    ).pack(anchor="w", padx=14, pady=(12, 4))
+    valor_label = ctk.CTkLabel(
+        painel,
+        text=valor,
+        text_color=cor or CORES["texto"],
+        font=ctk.CTkFont(size=15, weight="bold"),
+        wraplength=260,
+        justify="left",
+    )
+    valor_label.pack(anchor="w", padx=14, pady=(4, 10), fill="x")
+    painel.valor = valor_label
+    return painel

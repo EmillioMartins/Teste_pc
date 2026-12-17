@@ -53,6 +53,7 @@ from interface_visual import (
     criar_painel_metrica,
     criar_area_status,
     criar_painel_teste,
+    criar_painel_resultado,
 )
 
 # Configuração visual (Tema Escuro moderno)
@@ -1360,12 +1361,29 @@ class MeuAidaApp(ctk.CTk):
         )
 
     def montar_aba_windows(self):
-        frame_acoes = ctk.CTkFrame(self.tab_windows)
+        scroll = ctk.CTkScrollableFrame(
+            self.tab_windows,
+            fg_color=CORES["painel"],
+            corner_radius=10,
+        )
+        scroll.pack(fill="both", expand=True, padx=12, pady=12)
+
+        frame_acoes = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_acoes.pack(fill="x", padx=15, pady=(12, 8))
 
         self.btn_verificar_windows = ctk.CTkButton(
             frame_acoes,
             text="Verificar Integridade do Windows",
+            fg_color=CORES["laranja"],
+            hover_color=CORES["laranja_hover"],
+            text_color=CORES["texto"],
+            height=42,
+            font=ctk.CTkFont(size=13, weight="bold"),
             command=self.iniciar_verificacao_windows
         )
         self.btn_verificar_windows.pack(side="left", expand=True, padx=5, pady=8)
@@ -1378,14 +1396,14 @@ class MeuAidaApp(ctk.CTk):
         )
 
         self.lbl_status_windows = ctk.CTkLabel(
-            self.tab_windows,
+            scroll,
             text=f"{texto_privilegio}\nModo: sfc /verifyonly (sem reparos)",
             font=ctk.CTkFont(weight="bold")
         )
         self.lbl_status_windows.pack(anchor="w", padx=20, pady=(8, 4))
 
         self.caixa_resultado_windows = ctk.CTkTextbox(
-            self.tab_windows,
+            scroll,
             width=700,
             height=330,
             font=ctk.CTkFont(family="Consolas", size=13)
@@ -1461,7 +1479,19 @@ class MeuAidaApp(ctk.CTk):
         )
 
     def montar_aba_rede(self):
-        frame_destino = ctk.CTkFrame(self.tab_rede)
+        scroll = ctk.CTkScrollableFrame(
+            self.tab_rede,
+            fg_color=CORES["painel"],
+            corner_radius=10,
+        )
+        scroll.pack(fill="both", expand=True, padx=12, pady=12)
+
+        frame_destino = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_destino.pack(fill="x", padx=15, pady=(12, 8))
 
         ctk.CTkLabel(
@@ -1491,12 +1521,22 @@ class MeuAidaApp(ctk.CTk):
         self.selecao_pacotes_rede.set("10")
         self.selecao_pacotes_rede.pack(side="left", padx=5)
 
-        frame_controles = ctk.CTkFrame(self.tab_rede)
+        frame_controles = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_controles.pack(fill="x", padx=15, pady=8)
 
         self.btn_teste_rede = ctk.CTkButton(
             frame_controles,
             text="Iniciar Teste de Rede",
+            fg_color=CORES["laranja"],
+            hover_color=CORES["laranja_hover"],
+            text_color=CORES["texto"],
+            height=42,
+            font=ctk.CTkFont(size=13, weight="bold"),
             command=self.iniciar_teste_rede
         )
         self.btn_teste_rede.pack(side="left", expand=True, padx=5, pady=8)
@@ -1505,21 +1545,23 @@ class MeuAidaApp(ctk.CTk):
             frame_controles,
             text="Parar Teste",
             command=self.parar_teste_rede,
-            fg_color="#C0392B",
-            hover_color="#922B21",
+            fg_color=CORES["vermelho"],
+            hover_color="#B91C1C",
+            text_color=CORES["texto"],
+            height=42,
             state="disabled"
         )
         self.btn_parar_rede.pack(side="left", expand=True, padx=5, pady=8)
 
         self.lbl_status_rede = ctk.CTkLabel(
-            self.tab_rede,
+            scroll,
             text="Aguardando início do teste de rede.",
             font=ctk.CTkFont(weight="bold")
         )
         self.lbl_status_rede.pack(anchor="w", padx=20, pady=(8, 4))
 
         self.caixa_resultado_rede = ctk.CTkTextbox(
-            self.tab_rede,
+            scroll,
             width=700,
             height=330,
             font=ctk.CTkFont(family="Consolas", size=13)
@@ -1630,12 +1672,29 @@ class MeuAidaApp(ctk.CTk):
         )
 
     def montar_aba_relatorio_geral(self):
-        frame_acoes = ctk.CTkFrame(self.tab_relatorio_geral)
+        scroll = ctk.CTkScrollableFrame(
+            self.tab_relatorio_geral,
+            fg_color=CORES["painel"],
+            corner_radius=10,
+        )
+        scroll.pack(fill="both", expand=True, padx=12, pady=12)
+
+        frame_acoes = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_acoes.pack(fill="x", padx=15, pady=(12, 8))
 
         self.btn_atualizar_relatorio_geral = ctk.CTkButton(
             frame_acoes,
             text="Atualizar Relatório Geral",
+            fg_color=CORES["laranja"],
+            hover_color=CORES["laranja_hover"],
+            text_color=CORES["texto"],
+            height=42,
+            font=ctk.CTkFont(size=13, weight="bold"),
             command=self.atualizar_relatorio_geral,
         )
         self.btn_atualizar_relatorio_geral.pack(
@@ -1646,7 +1705,7 @@ class MeuAidaApp(ctk.CTk):
         )
 
         self.lbl_status_relatorio_geral = ctk.CTkLabel(
-            self.tab_relatorio_geral,
+            scroll,
             text="Nenhum relatório consolidado nesta sessão.",
             font=ctk.CTkFont(weight="bold"),
         )
@@ -1656,7 +1715,12 @@ class MeuAidaApp(ctk.CTk):
             pady=(8, 4),
         )
 
-        self.frame_resumo_geral = ctk.CTkFrame(self.tab_relatorio_geral)
+        self.frame_resumo_geral = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         self.frame_resumo_geral.pack(fill="x", padx=15, pady=5)
 
         self.labels_resumo_geral = {}
@@ -1703,7 +1767,7 @@ class MeuAidaApp(ctk.CTk):
         )
 
         self.caixa_resultado_relatorio_geral = ctk.CTkTextbox(
-            self.tab_relatorio_geral,
+            scroll,
             width=700,
             height=260,
             font=ctk.CTkFont(family="Consolas", size=12),
@@ -1804,12 +1868,29 @@ class MeuAidaApp(ctk.CTk):
         self.caixa_resultado_relatorio_geral.insert("end", texto)
 
     def montar_aba_compatibilidade(self):
-        frame_acoes = ctk.CTkFrame(self.tab_compatibilidade)
+        scroll = ctk.CTkScrollableFrame(
+            self.tab_compatibilidade,
+            fg_color=CORES["painel"],
+            corner_radius=10,
+        )
+        scroll.pack(fill="both", expand=True, padx=12, pady=12)
+
+        frame_acoes = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_acoes.pack(fill="x", padx=15, pady=(12, 8))
 
         self.btn_atualizar_compatibilidade = ctk.CTkButton(
             frame_acoes,
             text="Atualizar Compatibilidade",
+            fg_color=CORES["laranja"],
+            hover_color=CORES["laranja_hover"],
+            text_color=CORES["texto"],
+            height=42,
+            font=ctk.CTkFont(size=13, weight="bold"),
             command=self.atualizar_compatibilidade,
         )
         self.btn_atualizar_compatibilidade.pack(
@@ -1820,7 +1901,7 @@ class MeuAidaApp(ctk.CTk):
         )
 
         self.lbl_status_compatibilidade = ctk.CTkLabel(
-            self.tab_compatibilidade,
+            scroll,
             text="Aguardando análise de compatibilidade.",
             font=ctk.CTkFont(weight="bold"),
         )
@@ -1831,7 +1912,7 @@ class MeuAidaApp(ctk.CTk):
         )
 
         self.caixa_resultado_compatibilidade = ctk.CTkTextbox(
-            self.tab_compatibilidade,
+            scroll,
             width=700,
             height=330,
             font=ctk.CTkFont(family="Consolas", size=13),
@@ -1911,11 +1992,23 @@ class MeuAidaApp(ctk.CTk):
         )
 
     def montar_aba_relatorio(self):
+        scroll = ctk.CTkScrollableFrame(
+            self.tab_relatorio,
+            fg_color=CORES["painel"],
+            corner_radius=10,
+        )
+        scroll.pack(fill="both", expand=True, padx=12, pady=12)
+
         pasta_relatorios = str(self.pasta_relatorios_portatil)
         os.makedirs(pasta_relatorios, exist_ok=True)
         self.pasta_relatorios = pasta_relatorios
 
-        frame_titulo = ctk.CTkFrame(self.tab_relatorio)
+        frame_titulo = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_titulo.pack(fill="x", padx=15, pady=(12, 8))
 
         ctk.CTkLabel(
@@ -1932,25 +2025,35 @@ class MeuAidaApp(ctk.CTk):
         self.campo_titulo_relatorio.insert(0, "Laudo Técnico de Hardware")
         self.campo_titulo_relatorio.pack(side="left", padx=5)
 
-        frame_acoes = ctk.CTkFrame(self.tab_relatorio)
+        frame_acoes = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_acoes.pack(fill="x", padx=15, pady=8)
 
         self.btn_gerar_relatorio = ctk.CTkButton(
             frame_acoes,
             text="Gerar Laudo Completo em PDF",
+            fg_color=CORES["laranja"],
+            hover_color=CORES["laranja_hover"],
+            text_color=CORES["texto"],
+            height=44,
+            font=ctk.CTkFont(size=13, weight="bold"),
             command=self.iniciar_geracao_relatorio,
         )
         self.btn_gerar_relatorio.pack(side="left", expand=True, padx=5, pady=8)
 
         self.lbl_status_relatorio = ctk.CTkLabel(
-            self.tab_relatorio,
+            scroll,
             text="Nenhum relatório gerado nesta sessão.",
             font=ctk.CTkFont(weight="bold"),
         )
         self.lbl_status_relatorio.pack(anchor="w", padx=20, pady=(8, 4))
 
         self.caixa_resultado_relatorio = ctk.CTkTextbox(
-            self.tab_relatorio,
+            scroll,
             width=700,
             height=330,
             font=ctk.CTkFont(family="Consolas", size=13),
