@@ -64,3 +64,66 @@ def configurar_texto_status(label, estado):
     label.configure(
         text_color=cores.get(estado.upper(), CORES["texto_secundario"])
     )
+
+
+def criar_painel_metrica(pai, titulo, unidade="%", cor="#3B82F6"):
+    painel = criar_cartao(pai, altura=150)
+
+    ctk.CTkLabel(
+        painel,
+        text=titulo,
+        text_color=CORES["texto_secundario"],
+        font=ctk.CTkFont(size=12, weight="bold"),
+    ).pack(anchor="w", padx=16, pady=(14, 2))
+
+    valor = ctk.CTkLabel(
+        painel,
+        text=f"0{unidade}",
+        text_color=CORES["texto"],
+        font=ctk.CTkFont(size=26, weight="bold"),
+    )
+    valor.pack(anchor="w", padx=16, pady=(2, 8))
+
+    barra = ctk.CTkProgressBar(
+        painel,
+        height=10,
+        corner_radius=5,
+        fg_color=CORES["painel_3"],
+        progress_color=cor,
+    )
+    barra.pack(fill="x", padx=16, pady=(3, 10))
+    barra.set(0)
+
+    detalhe = ctk.CTkLabel(
+        painel,
+        text="Aguardando dados",
+        text_color=CORES["texto_secundario"],
+        font=ctk.CTkFont(size=10),
+    )
+    detalhe.pack(anchor="w", padx=16, pady=(0, 8))
+
+    painel.valor = valor
+    painel.barra = barra
+    painel.detalhe = detalhe
+    painel.unidade = unidade
+    return painel
+
+
+def criar_area_status(pai, titulo, texto="PENDENTE"):
+    painel = criar_cartao(pai, altura=110)
+    ctk.CTkLabel(
+        painel,
+        text=titulo,
+        text_color=CORES["texto_secundario"],
+        font=ctk.CTkFont(size=11, weight="bold"),
+    ).pack(anchor="w", padx=14, pady=(12, 4))
+
+    status = ctk.CTkLabel(
+        painel,
+        text=texto,
+        text_color=CORES["texto_secundario"],
+        font=ctk.CTkFont(size=16, weight="bold"),
+    )
+    status.pack(anchor="w", padx=14, pady=(4, 10))
+    painel.status = status
+    return painel

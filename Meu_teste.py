@@ -50,6 +50,8 @@ from interface_visual import (
     configurar_tema,
     criar_botao_menu,
     criar_cartao,
+    criar_painel_metrica,
+    criar_area_status,
 )
 
 # Configuração visual (Tema Escuro moderno)
@@ -505,39 +507,102 @@ class MeuAidaApp(ctk.CTk):
             registrar_log(f"Falha ao atualizar Visão Geral: {erro}", "interface")
 
     def montar_aba_geral(self):
-        # Informações fixas da CPU
         info_cpu = cpuinfo.get_cpu_info()
         nucleos = psutil.cpu_count(logical=False)
         threads = psutil.cpu_count(logical=True)
-
-        frame_cpu = ctk.CTkFrame(self.tab_geral)
-        frame_cpu.pack(fill="x", padx=15, pady=10)
-
-        ctk.CTkLabel(frame_cpu, text="PROCESSADOR (CPU)", font=ctk.CTkFont(weight="bold")).pack(anchor="w", padx=10, pady=(5, 0))
-        ctk.CTkLabel(frame_cpu, text=f"Modelo: {info_cpu.get('brand_raw', 'Desconhecido')}").pack(anchor="w", padx=10)
-        ctk.CTkLabel(frame_cpu, text=f"Núcleos Físicos: {nucleos} | Threads: {threads}").pack(anchor="w", padx=10, pady=(0, 5))
-
-        self.lbl_cpu_uso = ctk.CTkLabel(frame_cpu, text="Uso atual: 0%", text_color="#3B8ED0", font=ctk.CTkFont(weight="bold"))
-        self.lbl_cpu_uso.pack(anchor="w", padx=10)
-
-        self.barra_cpu = ctk.CTkProgressBar(frame_cpu, width=680)
-        self.barra_cpu.pack(padx=10, pady=(5, 12))
-        self.barra_cpu.set(0)
-
-        # Informações de Memória RAM
         ram = psutil.virtual_memory()
         total_gb = ram.total / (1024**3)
 
-        frame_ram = ctk.CTkFrame(self.tab_geral)
-        frame_ram.pack(fill="x", padx=15, pady=10)
+        scroll = ctk.CTkScrollableFrame(
+            self.tab_geral,
+            fg_color=CORES["painel"],
+            corner_radius=10,
+        )
+        scroll.pack(fill="both", expand=True, padx=12, pady=12)
+        scroll.grid_columnconfigure((0, 1, 2), weight=1)
 
-        ctk.CTkLabel(frame_ram, text="MEMÓRIA RAM", font=ctk.CTkFont(weight="bold")).pack(anchor="w", padx=10, pady=(5, 0))
-        self.lbl_ram_uso = ctk.CTkLabel(frame_ram, text=f"Em uso: 0.00 GB / {total_gb:.2f} GB (0%)", text_color="#2CC985", font=ctk.CTkFont(weight="bold"))
-        self.lbl_ram_uso.pack(anchor="w", padx=10)
+        ctk.CTkLabel(
+            scroll,
+            text="Monitoramento em Tempo Real",
+            text_color=CORES["texto"],
+            font=ctk.CTkFont(size=16, weight="bold"),
+        ).grid(row=0, column=0, columnspan=3, sticky="w", padx=8, pady=(4, 10))
 
-        self.barra_ram = ctk.CTkProgressBar(frame_ram, width=680, progress_color="#2CC985")
-        self.barra_ram.pack(padx=10, pady=(5, 12))
-        self.barra_ram.set(0)
+        self.painel_cpu = criar_painel_metrica(
+            scroll,
+            "UTILIZAÇÃO DA CPU",
+            "%",
+            CORES["azul"],
+        )
+        self.painel_cpu.grid(row=1, column=0, padx=6, pady=6, sticky="nsew")
+
+        self.painel_ram = criar_painel_metrica(
+            scroll,
+            "UTILIZAÇÃO DA RAM",
+            "%",
+            CORES["verde"],
+        )
+        self.painel_ram.grid(row=1, column=1, padx=6, pady=6, sticky="nsew")
+
+        self.painel_gpu = criar_painel_metrica(
+            scroll,
+            "UTILIZAÇÃO DA GPU",
+            "%",
+            CORES["laranja"],
+        )
+        self.painel_gpu.grid(row=1, column=2, padx=6, pady=6, sticky="nsew")
+
+        self.painel_temp_cpu = criar_area_status(
+            scroll,
+            "TEMPERATURA DA CPU",
+            "Não disponível",
+        )
+        self.painel_temp_cpu.grid(row=2, column=0, padx=6, pady=6, sticky="nsew")
+
+        self.painel_temp_gpu = criar_area_status(
+            scroll,
+            "TEMPERATURA DA GPU",
+            "Não disponível",
+        )
+        self.painel_temp_gpu.grid(row=2, column=1, padx=6, pady=6, sticky="nsew")
+
+        frequencia = ler_frequencia_cpu()
+        texto_frequencia = (
+            f"{frequencia:.0f} MHz"
+            if frequencia is not None
+            else "Não disponível"
+        )
+        self.painel_frequencia = criar_area_status(
+            scroll,
+            "FREQUÊNCIA DA CPU",
+            texto_frequencia,
+        )
+        self.painel_frequencia.grid(row=2, column=2, padx=6, pady=6, sticky="nsew")
+
+        detalhes = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            corner_radius=10,
+        )
+        detalhes.grid(row=3, column=0, columnspan=3, sticky="ew", padx=6, pady=10)
+
+        ctk.CTkLabel(
+            detalhes,
+            text=info_cpu.get("brand_raw", "Processador não identificado"),
+            text_color=CORES["texto"],
+            font=ctk.CTkFont(size=14, weight="bold"),
+        ).pack(anchor="w", padx=16, pady=(12, 3))
+        ctk.CTkLabel(
+            detalhes,
+            text=f"Núcleos físicos: {nucleos} | Threads: {threads} | RAM total: {total_gb:.2f} GB",
+            text_color=CORES["texto_secundario"],
+            font=ctk.CTkFont(size=12),
+        ).pack(anchor="w", padx=16, pady=(3, 12))
+
+        self.lbl_cpu_uso = self.painel_cpu.valor
+        self.lbl_ram_uso = self.painel_ram.valor
+        self.barra_cpu = self.painel_cpu.barra
+        self.barra_ram = self.painel_ram.barra
 
     def montar_aba_discos(self):
         btn_atualizar = ctk.CTkButton(self.tab_discos, text="Escanear Saúde dos Discos Novamente", command=self.carregar_discos_thread)
@@ -680,7 +745,19 @@ class MeuAidaApp(ctk.CTk):
         caixa_sistema.configure(state="disabled") # Trava edição do texto
 
     def montar_aba_testes(self):
-        frame_configuracao = ctk.CTkFrame(self.tab_testes)
+        scroll = ctk.CTkScrollableFrame(
+            self.tab_testes,
+            fg_color=CORES["painel"],
+            corner_radius=10,
+        )
+        scroll.pack(fill="both", expand=True, padx=12, pady=12)
+
+        frame_configuracao = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_configuracao.pack(fill="x", padx=15, pady=(12, 8))
 
         ctk.CTkLabel(
@@ -696,12 +773,22 @@ class MeuAidaApp(ctk.CTk):
         self.selecao_duracao.set("5 minutos")
         self.selecao_duracao.pack(side="left", padx=5)
 
-        frame_botoes = ctk.CTkFrame(self.tab_testes)
+        frame_botoes = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_botoes.pack(fill="x", padx=15, pady=8)
 
         self.btn_teste_cpu = ctk.CTkButton(
             frame_botoes,
             text="Testar CPU",
+            fg_color=CORES["laranja"],
+            hover_color=CORES["laranja_hover"],
+            text_color=CORES["texto"],
+            height=42,
+            font=ctk.CTkFont(size=13, weight="bold"),
             command=lambda: self.iniciar_teste("cpu")
         )
         self.btn_teste_cpu.pack(side="left", expand=True, padx=5, pady=8)
@@ -709,6 +796,11 @@ class MeuAidaApp(ctk.CTk):
         self.btn_teste_gpu = ctk.CTkButton(
             frame_botoes,
             text="Testar GPU",
+            fg_color=CORES["laranja"],
+            hover_color=CORES["laranja_hover"],
+            text_color=CORES["texto"],
+            height=42,
+            font=ctk.CTkFont(size=13, weight="bold"),
             command=lambda: self.iniciar_teste("gpu")
         )
         self.btn_teste_gpu.pack(side="left", expand=True, padx=5, pady=8)
@@ -716,6 +808,11 @@ class MeuAidaApp(ctk.CTk):
         self.btn_teste_ambos = ctk.CTkButton(
             frame_botoes,
             text="Testar Ambos",
+            fg_color=CORES["painel_3"],
+            hover_color=CORES["borda"],
+            text_color=CORES["texto"],
+            height=42,
+            font=ctk.CTkFont(size=13, weight="bold"),
             command=lambda: self.iniciar_teste("ambos")
         )
         self.btn_teste_ambos.pack(side="left", expand=True, padx=5, pady=8)
@@ -739,14 +836,14 @@ class MeuAidaApp(ctk.CTk):
         self.btn_historico.pack(side="left", expand=True, padx=5, pady=8)
 
         self.lbl_status_teste = ctk.CTkLabel(
-            self.tab_testes,
+            scroll,
             text="Nenhum teste em execução.",
             font=ctk.CTkFont(weight="bold")
         )
         self.lbl_status_teste.pack(anchor="w", padx=20, pady=(6, 2))
 
         self.caixa_resultado_teste = ctk.CTkTextbox(
-            self.tab_testes,
+            scroll,
             width=700,
             height=260,
             font=ctk.CTkFont(family="Consolas", size=13)
@@ -2617,17 +2714,62 @@ class MeuAidaApp(ctk.CTk):
         self.selecao_duracao.configure(state="normal")
 
     def atualizar_tempo_real(self):
-        # Atualiza CPU
         uso_cpu = psutil.cpu_percent(interval=None)
-        self.lbl_cpu_uso.configure(text=f"Uso atual: {uso_cpu}%")
+        self.lbl_cpu_uso.configure(text=f"{uso_cpu:.1f}%")
         self.barra_cpu.set(uso_cpu / 100)
+        self.painel_cpu.detalhe.configure(
+            text="Uso atual do processador"
+        )
 
-        # Atualiza RAM
         ram = psutil.virtual_memory()
         usado_gb = ram.used / (1024**3)
         total_gb = ram.total / (1024**3)
-        self.lbl_ram_uso.configure(text=f"Em uso: {usado_gb:.2f} GB / {total_gb:.2f} GB ({ram.percent}%)")
+        self.lbl_ram_uso.configure(text=f"{ram.percent:.1f}%")
         self.barra_ram.set(ram.percent / 100)
+        self.painel_ram.detalhe.configure(
+            text=f"{usado_gb:.2f} GB de {total_gb:.2f} GB"
+        )
+
+        frequencia = ler_frequencia_cpu()
+        if frequencia is not None:
+            self.painel_frequencia.status.configure(
+                text=f"{frequencia:.0f} MHz",
+                text_color=CORES["texto"],
+            )
+
+        dados_gpu = ler_dados_gpu()
+        uso_gpu = dados_gpu["uso_percentual"]
+        temperatura_gpu = dados_gpu["temperatura_celsius"]
+        if uso_gpu is not None:
+            self.painel_gpu.valor.configure(text=f"{uso_gpu:.1f}%")
+            self.painel_gpu.barra.set(min(max(uso_gpu / 100, 0), 1))
+            self.painel_gpu.detalhe.configure(text="Utilização atual da GPU")
+        else:
+            self.painel_gpu.valor.configure(text="N/D")
+            self.painel_gpu.detalhe.configure(
+                text="NVIDIA-SMI não disponível"
+            )
+
+        if temperatura_gpu is not None:
+            cor = CORES["vermelho"] if temperatura_gpu >= 90 else CORES["texto"]
+            self.painel_temp_gpu.status.configure(
+                text=f"{temperatura_gpu:.1f} °C",
+                text_color=cor,
+            )
+
+        temperaturas = ler_temperatura_hardware()
+        temperaturas_numericas = []
+        for leitura in temperaturas:
+            valores = re.findall(r"[-+]?\d+(?:\.\d+)?", leitura)
+            if valores:
+                temperaturas_numericas.append(float(valores[-1]))
+        if temperaturas_numericas:
+            temperatura_cpu = max(temperaturas_numericas)
+            cor = CORES["vermelho"] if temperatura_cpu >= 90 else CORES["texto"]
+            self.painel_temp_cpu.status.configure(
+                text=f"{temperatura_cpu:.1f} °C",
+                text_color=cor,
+            )
 
         # Repete a cada 1000 milissegundos (1 segundo)
         self.after(1000, self.atualizar_tempo_real)
