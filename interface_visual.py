@@ -127,3 +127,39 @@ def criar_area_status(pai, titulo, texto="PENDENTE"):
     status.pack(anchor="w", padx=14, pady=(4, 10))
     painel.status = status
     return painel
+
+
+def criar_painel_teste(pai, titulo, descricao):
+    painel = criar_cartao(pai, altura=150)
+    ctk.CTkLabel(
+        painel,
+        text=titulo,
+        text_color=CORES["texto_secundario"],
+        font=ctk.CTkFont(size=12, weight="bold"),
+    ).pack(anchor="w", padx=16, pady=(14, 3))
+    ctk.CTkLabel(
+        painel,
+        text=descricao,
+        text_color=CORES["texto"],
+        font=ctk.CTkFont(size=13),
+        wraplength=260,
+        justify="left",
+    ).pack(anchor="w", padx=16, pady=(3, 8), fill="x")
+    barra = ctk.CTkProgressBar(
+        painel,
+        height=10,
+        progress_color=CORES["laranja"],
+        fg_color=CORES["painel_3"],
+    )
+    barra.pack(fill="x", padx=16, pady=(4, 10))
+    barra.set(0)
+    status = ctk.CTkLabel(
+        painel,
+        text="Aguardando",
+        text_color=CORES["texto_secundario"],
+        font=ctk.CTkFont(size=11, weight="bold"),
+    )
+    status.pack(anchor="w", padx=16, pady=(0, 8))
+    painel.barra = barra
+    painel.status = status
+    return painel

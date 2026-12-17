@@ -52,6 +52,7 @@ from interface_visual import (
     criar_cartao,
     criar_painel_metrica,
     criar_area_status,
+    criar_painel_teste,
 )
 
 # Configuração visual (Tema Escuro moderno)
@@ -896,6 +897,13 @@ class MeuAidaApp(ctk.CTk):
         informacoes = obter_informacoes_memoria()
         limite_seguro = informacoes["limite_seguro_mb"]
 
+        scroll = ctk.CTkScrollableFrame(
+            self.tab_memoria,
+            fg_color=CORES["painel"],
+            corner_radius=10,
+        )
+        scroll.pack(fill="both", expand=True, padx=12, pady=12)
+
         opcoes = [128, 256, 512]
         opcoes = [
             tamanho
@@ -907,7 +915,12 @@ class MeuAidaApp(ctk.CTk):
         if not opcoes:
             opcoes = [max(16, limite_seguro)]
 
-        frame_quantidade = ctk.CTkFrame(self.tab_memoria)
+        frame_quantidade = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_quantidade.pack(fill="x", padx=15, pady=(12, 8))
         ctk.CTkLabel(
             frame_quantidade,
@@ -928,12 +941,22 @@ class MeuAidaApp(ctk.CTk):
             text_color="#F39C12"
         ).pack(side="right", padx=10)
 
-        frame_controles = ctk.CTkFrame(self.tab_memoria)
+        frame_controles = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_controles.pack(fill="x", padx=15, pady=8)
 
         self.btn_teste_memoria = ctk.CTkButton(
             frame_controles,
             text="Iniciar Teste de RAM",
+            fg_color=CORES["laranja"],
+            hover_color=CORES["laranja_hover"],
+            text_color=CORES["texto"],
+            height=42,
+            font=ctk.CTkFont(size=13, weight="bold"),
             command=self.iniciar_teste_memoria
         )
         self.btn_teste_memoria.pack(side="left", expand=True, padx=5, pady=8)
@@ -942,28 +965,32 @@ class MeuAidaApp(ctk.CTk):
             frame_controles,
             text="Parar Teste",
             command=self.parar_teste_memoria,
-            fg_color="#C0392B",
-            hover_color="#922B21",
+            fg_color=CORES["vermelho"],
+            hover_color="#B91C1C",
+            text_color=CORES["texto"],
+            height=42,
             state="disabled"
         )
         self.btn_parar_memoria.pack(side="left", expand=True, padx=5, pady=8)
 
         self.progresso_memoria = ctk.CTkProgressBar(
-            self.tab_memoria,
-            width=700
+            scroll,
+            width=700,
+            progress_color=CORES["laranja"],
+            fg_color=CORES["painel_3"],
         )
         self.progresso_memoria.pack(padx=15, pady=(8, 4))
         self.progresso_memoria.set(0)
 
         self.lbl_status_memoria = ctk.CTkLabel(
-            self.tab_memoria,
+            scroll,
             text="Aguardando início do teste.",
             font=ctk.CTkFont(weight="bold")
         )
         self.lbl_status_memoria.pack(anchor="w", padx=20, pady=(4, 2))
 
         self.caixa_resultado_memoria = ctk.CTkTextbox(
-            self.tab_memoria,
+            scroll,
             width=700,
             height=260,
             font=ctk.CTkFont(family="Consolas", size=13)
@@ -1098,6 +1125,13 @@ class MeuAidaApp(ctk.CTk):
         unidades = listar_unidades()
         self.opcoes_armazenamento = unidades
 
+        scroll = ctk.CTkScrollableFrame(
+            self.tab_armazenamento,
+            fg_color=CORES["painel"],
+            corner_radius=10,
+        )
+        scroll.pack(fill="both", expand=True, padx=12, pady=12)
+
         if unidades:
             valores = [
                 f"{item['dispositivo']} ({item['montagem']})"
@@ -1106,7 +1140,12 @@ class MeuAidaApp(ctk.CTk):
         else:
             valores = ["Nenhuma unidade disponível"]
 
-        frame_configuracao = ctk.CTkFrame(self.tab_armazenamento)
+        frame_configuracao = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_configuracao.pack(fill="x", padx=15, pady=(12, 8))
 
         ctk.CTkLabel(
@@ -1122,7 +1161,12 @@ class MeuAidaApp(ctk.CTk):
         self.selecao_unidade.set(valores[0])
         self.selecao_unidade.pack(side="left", padx=5)
 
-        frame_tamanho = ctk.CTkFrame(self.tab_armazenamento)
+        frame_tamanho = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_tamanho.pack(fill="x", padx=15, pady=8)
 
         ctk.CTkLabel(
@@ -1139,13 +1183,23 @@ class MeuAidaApp(ctk.CTk):
         self.selecao_tamanho_disco.set("128 MB")
         self.selecao_tamanho_disco.pack(side="left", padx=5)
 
-        frame_controles = ctk.CTkFrame(self.tab_armazenamento)
+        frame_controles = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_controles.pack(fill="x", padx=15, pady=8)
 
         self.btn_teste_disco = ctk.CTkButton(
             frame_controles,
             text="Iniciar Benchmark",
             command=self.iniciar_benchmark_armazenamento,
+            fg_color=CORES["laranja"],
+            hover_color=CORES["laranja_hover"],
+            text_color=CORES["texto"],
+            height=42,
+            font=ctk.CTkFont(size=13, weight="bold"),
             state="normal" if unidades else "disabled"
         )
         self.btn_teste_disco.pack(side="left", expand=True, padx=5, pady=8)
@@ -1154,28 +1208,32 @@ class MeuAidaApp(ctk.CTk):
             frame_controles,
             text="Parar Teste",
             command=self.parar_benchmark_armazenamento,
-            fg_color="#C0392B",
-            hover_color="#922B21",
+            fg_color=CORES["vermelho"],
+            hover_color="#B91C1C",
+            text_color=CORES["texto"],
+            height=42,
             state="disabled"
         )
         self.btn_parar_disco.pack(side="left", expand=True, padx=5, pady=8)
 
         self.progresso_disco = ctk.CTkProgressBar(
-            self.tab_armazenamento,
-            width=700
+            scroll,
+            width=700,
+            progress_color=CORES["laranja"],
+            fg_color=CORES["painel_3"],
         )
         self.progresso_disco.pack(padx=15, pady=(8, 4))
         self.progresso_disco.set(0)
 
         self.lbl_status_disco = ctk.CTkLabel(
-            self.tab_armazenamento,
+            scroll,
             text="Aguardando início do benchmark.",
             font=ctk.CTkFont(weight="bold")
         )
         self.lbl_status_disco.pack(anchor="w", padx=20, pady=(4, 2))
 
         self.caixa_resultado_disco = ctk.CTkTextbox(
-            self.tab_armazenamento,
+            scroll,
             width=700,
             height=260,
             font=ctk.CTkFont(family="Consolas", size=13)
@@ -2010,7 +2068,19 @@ class MeuAidaApp(ctk.CTk):
             )
 
     def montar_aba_bateria(self):
-        frame_limites = ctk.CTkFrame(self.tab_bateria)
+        scroll = ctk.CTkScrollableFrame(
+            self.tab_bateria,
+            fg_color=CORES["painel"],
+            corner_radius=10,
+        )
+        scroll.pack(fill="both", expand=True, padx=12, pady=12)
+
+        frame_limites = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_limites.pack(fill="x", padx=15, pady=(12, 8))
 
         ctk.CTkLabel(
@@ -2043,12 +2113,22 @@ class MeuAidaApp(ctk.CTk):
             text_color="#F39C12",
         ).pack(side="left")
 
-        frame_acoes = ctk.CTkFrame(self.tab_bateria)
+        frame_acoes = ctk.CTkFrame(
+            scroll,
+            fg_color=CORES["painel_2"],
+            border_width=1,
+            border_color=CORES["borda"],
+        )
         frame_acoes.pack(fill="x", padx=15, pady=8)
 
         self.btn_diagnostico_bateria = ctk.CTkButton(
             frame_acoes,
             text="Diagnosticar Bateria",
+            fg_color=CORES["laranja"],
+            hover_color=CORES["laranja_hover"],
+            text_color=CORES["texto"],
+            height=42,
+            font=ctk.CTkFont(size=13, weight="bold"),
             command=self.iniciar_diagnostico_bateria,
         )
         self.btn_diagnostico_bateria.pack(
@@ -2062,6 +2142,11 @@ class MeuAidaApp(ctk.CTk):
             frame_acoes,
             text="Salvar Relatório Individual",
             command=self.salvar_relatorio_bateria,
+            fg_color=CORES["painel_3"],
+            hover_color=CORES["borda"],
+            text_color=CORES["texto"],
+            height=42,
+            font=ctk.CTkFont(size=13, weight="bold"),
             state="disabled",
         )
         self.btn_salvar_bateria.pack(
@@ -2072,14 +2157,14 @@ class MeuAidaApp(ctk.CTk):
         )
 
         self.lbl_status_bateria = ctk.CTkLabel(
-            self.tab_bateria,
+            scroll,
             text="Aguardando diagnóstico da bateria.",
             font=ctk.CTkFont(weight="bold"),
         )
         self.lbl_status_bateria.pack(anchor="w", padx=20, pady=(8, 4))
 
         self.caixa_resultado_bateria = ctk.CTkTextbox(
-            self.tab_bateria,
+            scroll,
             width=700,
             height=330,
             font=ctk.CTkFont(family="Consolas", size=13),
